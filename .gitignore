@@ -1,0 +1,22 @@
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+.ipynb_checkpoints/
+
+# Training downloads, runs and model files
+training-data/
+runs/
+*.pt
+*.onnx
+*.i16
+*.npz
+
+# Recordings of people never belong in this repository
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.mp4
+*.mov
+*.webm
