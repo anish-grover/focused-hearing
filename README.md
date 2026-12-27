@@ -83,9 +83,9 @@ flowchart LR
 
 Pictures are never in the path of the sound, so a slow camera cannot delay what you hear. If anything fails, you hear the whole room, never silence.
 
-**What we do differently**
+**What we focus on**
 
-- **You can look away.** Most lip-based systems need the face the whole time. Ours is designed to need it for a few seconds.
+- **You can look away.** Many lip-based systems need the face the whole time. Ours is designed to need it for a few seconds.
 - **It finds the camera's delay by itself.** Lips and sound that are 80 ms apart break lip reading, and every camera is late by a different amount. We measure it from the speech itself.
 - **It checks itself.** While the follower runs, the app keeps comparing what you hear with the voice you chose.
 
@@ -173,6 +173,16 @@ Focused Hearing is open source under [Apache 2.0](LICENSE): free for anyone, inc
 
 ## Related work
 
+The idea of a camera choosing whose voice you hear is not new, and we do not claim it. What we add is a free, open version that anyone can run, check and improve.
+
+**Products**
+
+- [OrCam Hear](https://hearinghealthmatters.org/thisweek/2024/orcam-hear-ai-sound-separation-noise/): isolates chosen speakers through earbuds and a phone. OrCam also holds [patents](https://patents.google.com/patent/US11496842) on choosing a speaker with a wearable camera
+- [Meta Conversation Focus](https://www.meta.com/help/ai-glasses/1384571770097740/): glasses that boost the person you are facing
+- [Nuance Audio](https://hearinghealthmatters.org/hearing-technologies/2026/nuance-audio-plus-otc-hearing-glasses/): hearing glasses cleared by the FDA
+
+**Research**
+
 - [Look Once to Hear (2024)](https://doi.org/10.1145/3613904.3642057): choose a speaker by facing them
 - [VoiceVector (2024)](https://doi.org/10.1109/ICASSPW62465.2024.10627309): learn a voice from lips and noisy sound; the closest earlier work
 - [Proactive Hearing Assistants (2025)](https://doi.org/10.18653/v1/2025.emnlp-main.1289): a slow model steering a fast one
@@ -180,6 +190,8 @@ Focused Hearing is open source under [Apache 2.0](LICENSE): free for anyone, inc
 - [Tap2Listen (2026)](https://doi.org/10.48550/arXiv.2610.36643): switch instantly between faces
 
 ## Licence and credits
+
+The licence covers our code. It cannot give you rights to other companies' patents, so check those before selling a product.
 
 [Apache 2.0](LICENSE). Also included or used, under their own licences:
 

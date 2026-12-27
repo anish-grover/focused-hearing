@@ -3,7 +3,9 @@
 YuNet (OpenCV, MIT) finds faces, including small ones across a table. MediaPipe's Face Landmarker (Apache 2.0)
 then marks the lips of each. If it cannot (a hand or microphone in the way), YuNet's mouth corners are used.
 """
+import sys
 import threading
+import types
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,6 +17,19 @@ ASSETS = Path(__file__).parent / "assets"
 CROP = 96
 LEFT, RIGHT, NOSE, CHEEK_L, CHEEK_R, LIP_TOP, LIP_BOTTOM = 61, 291, 1, 234, 454, 13, 14
 GONE, FORGET = 0.4, 1.5          # seconds unseen before a face counts as gone; before its number is retired
+
+
+
+def _load_mediapipe():
+    """MediaPipe also loads the sound system. We do not use that part, and it fails on computers without sound."""
+    try:
+        import sounddevice  # noqa: F401
+    except Exception:
+        sys.modules["sounddevice"] = types.ModuleType("sounddevice")
+        try:
+            import mediapipe.tasks.python  # noqa: F401
+        finally:
+            del sys.modules["sounddevice"]
 
 
 @dataclass
@@ -47,6 +62,7 @@ class Finder:
     """Gives every face in every picture a steady number. One Finder per video or live session."""
 
     def __init__(self, most=4):
+        _load_mediapipe()
         from mediapipe.tasks import python as tasks
         from mediapipe.tasks.python import vision
         self.options = vision.FaceLandmarkerOptions(
