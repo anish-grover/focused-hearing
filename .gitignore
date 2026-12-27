@@ -9,6 +9,7 @@ training-data/
 runs/
 *.pt
 *.onnx
+!focused_hearing/assets/yunet.onnx
 *.i16
 *.npz
 
@@ -20,3 +21,13 @@ runs/
 *.mp4
 *.mov
 *.webm
+
+# Builds
+*.egg-info/
+build/
+dist/
+.gradle/
+local.properties
+*.apk
+*.aab
+.pytest_cache/

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Focused Hearing</string>
+    <string name="address">Address from your computer</string>
+    <string name="open">Connect</string>
+    <string name="glasses">Connect glasses</string>
+    <string name="hint">On your computer, run: focused-hearing --phone\nThen paste the whole address it prints.</string>
+    <string name="bad_address">Paste the whole address, starting with https and ending with the long code.</string>
+    <string name="need_permissions">Bluetooth and the microphone are needed for this.</string>
+    <string name="wrong_computer">This is not the computer you connected to. Its certificate does not match.</string>
+</resources>

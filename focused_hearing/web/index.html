@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e5e4e9">
+<title>Focused Hearing</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="clip">
+<header>
+  <a class="brand" href="/" aria-label="Focused Hearing"><img src="mark.svg" alt="" width="30" height="30"><span>Focused Hearing</span></a>
+  <nav role="tablist" aria-label="Mode">
+    <button role="tab" id="tab-clip" aria-controls="stage" aria-selected="true">Clip</button>
+    <button role="tab" id="tab-live" aria-controls="stage" aria-selected="false">Live</button>
+  </nav>
+  <p id="health" role="status"></p>
+</header>
+
+<main>
+  <section id="stage" aria-label="Picture">
+    <div id="frame" hidden>
+      <video id="video" playsinline muted></video>
+      <img id="view" alt="" hidden>
+      <div id="faces"></div>
+      <p id="caption" role="status" aria-live="polite"></p>
+    </div>
+
+    <div id="clip-start" class="start">
+      <h1>Pick a face.<br>Hear only that person.</h1>
+      <p>Open a video in which people talk over each other, up to 60 seconds.</p>
+      <label class="button" for="file">Open a video</label>
+      <input id="file" type="file" accept="video/*,.mkv,.mov,.mp4,.webm">
+      <p class="small">It stays on this computer.</p>
+    </div>
+
+    <div id="work" class="start" hidden>
+      <h2 id="work-title">Reading the clip</h2>
+      <div class="meter" role="progressbar" aria-labelledby="work-title" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <button id="work-cancel" class="plain">Cancel</button>
+    </div>
+
+    <div id="live-start" class="start" hidden>
+      <h1>Listen to one person<br>in this room.</h1>
+      <p id="live-note"></p>
+      <fieldset id="sound-from">
+        <legend>Play the sound through</legend>
+        <label><input type="radio" name="output" value="page" checked><span><b>This page</b><small>Works everywhere, more delay</small></span></label>
+        <label id="laptop-choice"><input type="radio" name="output" value="laptop"><span><b>This computer’s sound card</b><small>Lowest delay</small></span></label>
+      </fieldset>
+      <div id="devices" hidden>
+        <label>Microphone <select id="mic"></select></label>
+        <label>Earphones <select id="out"></select></label>
+      </div>
+      <label class="check" id="glasses-row"><input type="checkbox" id="glasses"> Use the camera in my glasses (needs the Android app)</label>
+      <button id="go-live" class="button">Start listening</button>
+      <p class="small">Wear earphones. With speakers, the sound feeds back into the microphone.</p>
+    </div>
+  </section>
+
+  <section id="deck" hidden aria-label="Sound">
+    <canvas id="field" aria-hidden="true"></canvas>
+    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the clip">
+    <div id="controls">
+      <button id="play" class="round" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M8 5v14l11-7z"/><path class="s" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+      <div id="who" role="radiogroup" aria-label="Who to hear"></div>
+      <label id="room-row"><span>Room</span><input id="room" type="range" min="0" max="100" value="0" aria-label="How much of the room to keep"></label>
+      <button id="done" class="plain">New clip</button>
+    </div>
+    <dl id="facts"></dl>
+  </section>
+</main>
+<p id="toast" role="alert" hidden></p>
+<script type="module" src="app.js"></script>
+</body>
+</html>

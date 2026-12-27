@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "focused-hearing"
+version = "0.2.0"
+description = "Pick a face, hear only that person."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "focused_hearing/falcon_model/LICENSE", "focused_hearing/assets/FIGTREE-LICENSE.txt"]
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "numpy", "torch>=2.2", "opencv-python-headless", "mediapipe>=0.10.14", "einops", "pyyaml", "huggingface_hub",
+    "resemblyzer", "setuptools<81",          # resemblyzer's voice detector still imports pkg_resources
+    "soundfile", "soxr", "sounddevice", "onnxruntime", "imageio-ffmpeg",
+    "fastapi", "uvicorn", "websockets", "python-multipart", "cryptography", "ifaddr", "segno",
+]
+
+[project.optional-dependencies]
+train = ["scipy", "pyarrow", "pyroomacoustics", "onnx"]
+test = ["pytest", "httpx", "onnx", "scipy"]
+
+[project.scripts]
+focused-hearing = "focused_hearing.cli:main"
+
+[project.urls]
+Source = "https://github.com/anish-grover/focused-hearing"
+
+[tool.setuptools.packages.find]
+include = ["focused_hearing*"]
+
+[tool.setuptools.package-data]
+focused_hearing = ["assets/*", "web/*", "falcon_model/*.yml", "falcon_model/*.md", "falcon_model/LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["models: needs the downloaded Falcon weights"]

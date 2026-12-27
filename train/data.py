@@ -2,6 +2,7 @@
 
 Speech  LibriSpeech (CC BY 4.0), the same source as the Libri2Mix benchmark
 Noise   DEMAND (CC BY 4.0)
+Indian  IndicVoices-R (CC BY 4.0), if you ask for it with --also
 Rooms   simulated with pyroomacoustics (MIT)
 
 Everything is kept as 16-bit samples in one file on disk, so memory stays small.
@@ -14,6 +15,9 @@ from pathlib import Path
 import numpy as np
 
 SR = 16000
+INDIAN = "ai4bharat/indicvoices_r"
+LANGUAGES = {k.lower(): k for k in ("Assamese", "Bengali", "Gujarati", "Hindi", "Kannada", "Malayalam", "Marathi", "Nepali",
+                                    "Odia", "Punjabi", "Tamil", "Telugu", "Urdu")}
 SPEECH = "openslr/librispeech_asr"
 NOISE = "voice-biomarkers/DEMAND-acoustic-noise"
 PARTS = {"100": ["all/train.clean.100"], "460": ["all/train.clean.100", "all/train.clean.360"],
@@ -32,15 +36,19 @@ def _read(item):
 class Bank:
     """Many recordings in one file, with who is speaking in each."""
 
-    def __init__(self, path):
-        self.path = Path(path)
+    def __init__(self, path, keep=slice(None)):
+        """keep picks which people are used, so some can be held out for testing."""
+        self.path, self.keep = Path(path), keep
         index = json.loads((self.path / "index.json").read_text())
         self.ids, self.who = index["ids"], np.array(index["who"])
         self.start, self.length = np.array(index["start"]), np.array(index["length"])
         self.samples = np.memmap(self.path / "samples.i16", np.int16, "r")
         self.at = {u: i for i, u in enumerate(self.ids)}
         self.by = {w: np.flatnonzero(self.who == w) for w in dict.fromkeys(index["who"])}
-        self.people = [w for w, u in self.by.items() if len(u) > 1]
+        self.people = [w for w, u in self.by.items() if len(u) > 1][keep]
+
+    def __reduce__(self):                          # worker processes reopen the file instead of copying it
+        return Bank, (self.path, self.keep)
 
     def get(self, i, start=0, n=None):
         a = self.start[i] + start
@@ -63,6 +71,26 @@ class Bank:
         print(f"  {path.name}: {len(index['ids'])} recordings, {len(set(index['who']))} people, "
               f"{at / SR / 3600:.1f} hours", flush=True)
         return Bank(path)
+
+
+class Banks:
+    """Several banks used as one. People in different banks are different people."""
+
+    def __init__(self, banks):
+        self.banks, self.by, self.length, self.where = banks, {}, np.concatenate([b.length for b in banks]), []
+        first = 0
+        for k, b in enumerate(banks):
+            self.by.update({(k, who): rows + first for who, rows in b.by.items()})
+            self.where += [(k, i) for i in range(len(b.ids))]
+            first += len(b.ids)
+        self.people = [(k, who) for k, b in enumerate(banks) for who in b.people]
+
+    def __reduce__(self):
+        return Banks, (self.banks,)
+
+    def get(self, i, start=0, n=None):
+        k, j = self.where[i]
+        return self.banks[k].get(j, start, n)
 
 
 def _files(repo, folder):
@@ -95,6 +123,33 @@ def speech(part, folder):
                         for row, x in zip(rows, pool.map(_read, (r["audio"] for r in rows))):
                             yield row["id"], row["speaker_id"], x
                     file.resolve().unlink(missing_ok=True)      # free the disk as we go
+    return Bank.write(path, sounds())
+
+
+def indian(language, folder, hours=60):
+    """Up to `hours` of one language. Free, but you must first sign in to Hugging Face and accept the terms at
+    https://huggingface.co/datasets/ai4bharat/indicvoices_r"""
+    path = Path(folder) / f"speech-{language}"
+    if (path / "index.json").exists():
+        return Bank(path)
+
+    def sounds():
+        n, most = 0, hours * 3600 * SR
+        for file in _files(INDIAN, f"{LANGUAGES[language]}/train"):
+            for rows in _rows(file):
+                for row in rows:
+                    who = next((row[k] for k in ("speaker_id", "speaker", "spk_id") if row.get(k)), None)
+                    audio = next((v for v in row.values() if isinstance(v, dict) and v.get("bytes")), None)
+                    if who is None or audio is None:
+                        raise KeyError(f"No speaker or sound column in {INDIAN}: found {list(row)}")
+                    x = _read(audio)
+                    if len(x) < SR:
+                        continue
+                    n += len(x)
+                    yield f"{language}-{n}", f"{language}-{who}", x
+            file.resolve().unlink(missing_ok=True)
+            if n > most:
+                return
     return Bank.write(path, sounds())
 
 
