@@ -2,7 +2,13 @@
 
 <p align="center">
   <b>Open-source hearing for noisy rooms.</b><br>
-  Click a person in the picture. Everyone else goes quiet.
+  Click a person. Everyone else goes quiet.
+</p>
+
+<p align="center">
+  <a href="https://github.com/anish-grover/focused-hearing/actions/workflows/tests.yml"><img src="https://github.com/anish-grover/focused-hearing/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/licence-Apache_2.0-5a14d6" alt="Apache 2.0 licence">
+  <img src="https://img.shields.io/badge/runs-on_your_computer-0e0e12" alt="Runs on your computer">
 </p>
 
 <p align="center">
@@ -15,12 +21,23 @@
 
 ---
 
-In a crowded room, noise-cancelling earbuds make *everyone* quieter. Directional microphones follow where *you* face. Focused Hearing lets you choose **who** to hear, by looking at them.
+## Everyone is talking. You want one voice.
 
-It runs on your own computer, with no account and no cloud. The long-term goal is a pair of glasses that does this all day. The software comes first, and it is here.
+You are at a loud dinner. Six people are talking. You want to hear **one** of them.
+
+Earbuds make everyone quieter. Directional microphones follow wherever *you* turn. Neither knows who you care about.
+
+**What if you could simply point at a person?**
 
 <p align="center"><img src="docs/images/clip.webp" width="88%" alt="The app: clicking Person 1 darkens the rest of the picture and keeps only that voice, then the same for Person 2"></p>
 <p align="center"><sub>The real app, recorded on a test clip. Drawn figures cover the people in it.</sub></p>
+
+One recording goes in. Each person comes out on their own:
+
+<p align="center"><img src="docs/images/split.png" width="100%" alt="Three sound strips: the mixed recording, then the separate voice the app produced for Person 1 and for Person 2"></p>
+<p align="center"><sub>Real output. The top strip is a 13-second test mix; the other two are what the app made from it.</sub></p>
+
+It all runs on your own computer, with no account and no cloud. One day this should live in a pair of glasses. The software comes first, and you can run it today.
 
 ## What works today
 
@@ -68,7 +85,9 @@ On an Apple M4, a 13-second clip with two people is ready in about 20 seconds. A
 
 <p align="center"><img src="docs/images/how.png" width="100%" alt="Three steps: it sees who is talking, learns that voice, then follows it by sound alone"></p>
 
-The trick is **two loops running at different speeds**. Lip reading is accurate but slow. Sound has to arrive almost instantly. So the camera only decides *whose* voice to keep, and a small sound model does the listening.
+Here is the puzzle. Lips tell you *exactly* whose voice is whose, but reading them is slow. Live sound cannot wait: a late voice is worse than a noisy one.
+
+So we split the job in two. **A slow loop decides who. A fast loop does the listening.** The camera is a guide, not a middleman.
 
 ```mermaid
 flowchart LR
@@ -81,15 +100,31 @@ flowchart LR
     sample --> follow
 ```
 
-Pictures are never in the path of the sound, so a slow camera cannot delay what you hear. If anything fails, you hear the whole room, never silence.
+Pictures are never in the path of the sound, so a slow camera cannot delay what you hear.
 
-**What we focus on**
+### Three problems worth solving
 
-- **You can look away.** Many lip-based systems need the face the whole time. Ours is designed to need it for a few seconds.
-- **It finds the camera's delay by itself.** Lips and sound that are 80 ms apart break lip reading, and every camera is late by a different amount. We measure it from the speech itself.
-- **It checks itself.** While the follower runs, the app keeps comparing what you hear with the voice you chose.
+<details>
+<summary><b>What happens when they turn away?</b></summary><br>
+
+Many lip-based systems need the face the whole time. Real people look down, turn round and walk behind you. So we use the face for a few seconds, only to learn the voice. After that, a small sound model is designed to follow it alone. This is the part being trained now.
+</details>
+
+<details>
+<summary><b>Why does a 0.08-second mistake ruin everything?</b></summary><br>
+
+Lip reading falls apart when picture and sound are 80 ms out of step, and every camera is late by a different amount. Nobody wants to calibrate one. So the app shifts the picture back and forth against the sound and keeps the position where the lips explain the voice best. With three stretches of speech, that was right in 22 of 22 tests.
+</details>
+
+<details>
+<summary><b>How does it know it has the wrong person?</b></summary><br>
+
+While the voice follower runs, the app keeps comparing what you hear with the voice you chose. If they stop matching, it tells you. And if anything breaks, you hear the whole room, never silence.
+</details>
 
 ## Results, honestly
+
+Some of this is proven and some is still a target. We would rather show you which is which.
 
 <p align="center"><img src="docs/images/results.png" width="100%" alt="The live model improved speech by 1.8 dB in a short trial; the published result to beat is 14.15 dB. The camera delay was found within 80 ms in 25 of 34, 38 of 42 and 22 of 22 tests with one, two and three stretches of speech."></p>
 
@@ -116,7 +151,7 @@ The Libri2Mix targets are the best live, sound-only result we found: [WeSep (202
 
 ## Train it
 
-Everything needed is in the repository: data download, room simulation, training, scoring and export. Pick a route:
+**This is where you can make the biggest difference.** Everything needed is in the repository: data download, room simulation, training, scoring and export. Pick a route:
 
 | Route | Cost |
 | --- | --- |
