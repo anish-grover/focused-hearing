@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Focused Hearing",
+  "version": "0.1.0",
+  "description": "Click a person in this tab and hear only them. Needs the free Focused Hearing app running on this computer.",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "tabCapture"],
+  "host_permissions": ["http://localhost/*"],
+  "background": { "service_worker": "button.js" },
+  "action": { "default_title": "Hear one person in this tab" },
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}

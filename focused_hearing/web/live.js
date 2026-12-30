@@ -21,7 +21,9 @@ export class Live {
     $("laptop-choice").querySelector("input").disabled = about.phone;
     show("fast-row", about.follower);
     $("live-note").textContent = "Click a face. The voice comes about 1.6 s late, and stops when the face leaves the picture.";
-    if (location.hash === "#live-glasses") $("glasses").checked = true;
+    const glasses = location.hash === "#live-glasses";                               // only the Android experiment asks for this
+    show("glasses-row", glasses);
+    $("glasses").checked = glasses;
     this.choices();
   }
   leave() { this.stop(); }
@@ -73,7 +75,14 @@ export class Live {
     if (this.link) this.node.port.postMessage({ type: "model", port: this.link }, [this.link]);
     this.node.port.onmessage = ({ data }) => this.sound(data);
     this.context.createMediaStreamSource(new MediaStream(this.media.getAudioTracks())).connect(this.node).connect(this.context.destination);
-    await this.context.resume();
+    // Opened by our Chrome button, this page may not play sound until it has been clicked once.
+    const wake = () => this.context?.resume(), asks = setTimeout(() => toast("Click anywhere on this page to start the sound.", 60), 700);
+    for (const e of ["pointerdown", "keydown"]) addEventListener(e, wake);
+    try { await wake(); } finally {
+      clearTimeout(asks);
+      for (const e of ["pointerdown", "keydown"]) removeEventListener(e, wake);
+    }
+    if ($("toast").textContent.startsWith("Click anywhere")) show("toast", false);
   }
 
   async models() {

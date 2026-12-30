@@ -11,6 +11,12 @@ export class Screen extends Live {
     $("go-screen").addEventListener("click", () => this.start());
     $("full").addEventListener("click", () => this.full());
     document.addEventListener("fullscreenchange", () => this.fulled());
+    addEventListener("message", (e) => {                                             // from our Chrome button
+      if (e.source !== window) return;
+      if (e.data?.type === "focused-hearing-free" && this.running) this.done();
+      if (e.data?.type === "focused-hearing-tab" && typeof e.data.id === "string") this.take(e.data.id);
+    });
+    if (Screen.possible()) document.body.dataset.takesTab = "1";
     for (const e of ["pointermove", "pointerdown", "keydown"]) addEventListener(e, () => this.awake());
   }
   static possible() { return !!navigator.mediaDevices?.getDisplayMedia && "MediaStreamTrackProcessor" in window; }
@@ -27,20 +33,39 @@ export class Screen extends Live {
   }
   done() { this.stop(); show("frame", false); show("deck", false); this.enter(this.about); }
 
-  async start() {
+  async take(id) {
+    if ($("tab-screen").hidden || $("go-screen").disabled && this.about) return;      // on a phone, or still starting
+    $("tab-screen").click();
+    if (this.running) this.done();
+    await this.start(id);
+  }
+
+  /** The sound and picture of a tab: the one our Chrome button was pressed on, or the one chosen in the browser's window. */
+  async tab(id) {
+    if (id) {
+      const from = { chromeMediaSource: "tab", chromeMediaSourceId: id };
+      try {
+        return await navigator.mediaDevices.getUserMedia({ audio: { mandatory: from }, video: { mandatory: { ...from, maxWidth: 1920, maxHeight: 1200, maxFrameRate: 30 } } });
+      } finally { document.body.dataset.tab = "1"; }                                 // the button waits for this before it shows this page
+    }
+    const control = "CaptureController" in window ? new CaptureController() : undefined;
+    const media = await navigator.mediaDevices.getDisplayMedia({
+      ...(control && { controller: control }),
+      video: { displaySurface: "browser", width: { max: 1920 }, height: { max: 1200 }, frameRate: { ideal: 30 } },
+      audio: { suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      selfBrowserSurface: "exclude", surfaceSwitching: "include", systemAudio: "exclude", monitorTypeSurfaces: "exclude",
+    });
+    try { control?.setFocusBehavior("no-focus-change"); } catch { /* the choice was already made */ }
+    return media;
+  }
+
+  async start(id) {
     const button = $("go-screen");
     button.disabled = true; button.textContent = "Starting…";
     try {
       this.running = true; this.rooms = []; this.voices = []; this.numbers = {}; this.boxes = []; this.held = []; this.seen = []; this.faceless = 0;
       this.shown = null; this.clock = null; this.sent = -1; this.drawn = 0;
-      const control = "CaptureController" in window ? new CaptureController() : undefined;
-      this.media = await navigator.mediaDevices.getDisplayMedia({
-        ...(control && { controller: control }),
-        video: { displaySurface: "browser", width: { max: 1920 }, height: { max: 1200 }, frameRate: { ideal: 30 } },
-        audio: { suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-        selfBrowserSurface: "exclude", surfaceSwitching: "include", systemAudio: "exclude", monitorTypeSurfaces: "exclude",
-      });
-      try { control?.setFocusBehavior("no-focus-change"); } catch { /* the choice was already made */ }
+      this.media = await this.tab(id);
       const [sound] = this.media.getAudioTracks(), [picture] = this.media.getVideoTracks();
       if (!sound) throw new Error("That was shared without sound. Choose a tab, not a window, and leave “Also share tab audio” on.");
       picture.addEventListener("ended", () => { if (this.running) { this.done(); toast("Sharing stopped. The tab plays its own sound again."); } });
@@ -52,12 +77,13 @@ export class Screen extends Live {
       show("screen-start", false); show("frame"); show("deck"); show("video", false); show("view", false); show("held"); show("full");
       this.say("Click a face");
       this.pictures(picture);
-      if (sound.getSettings().suppressLocalAudioPlayback !== true) toast("This browser could not silence the tab, so you may hear it twice.", 10);
+      if (!id && sound.getSettings().suppressLocalAudioPlayback !== true) toast("This browser could not silence the tab, so you may hear it twice.", 10);
       this.wake = await navigator.wakeLock?.request("screen").catch(() => null);
       this.draw();
     } catch (e) {
       this.stop(); show("frame", false); show("deck", false); this.enter(this.about);
       if (e.name !== "NotAllowedError") toast(e.message);
+      else if (id) toast("The browser did not hand over the tab. Press the button on it again.");
       else if (!/denied by user/i.test(e.message)) toast("The tab could not be shared. Allow screen recording for this browser in the computer's privacy settings.");
     } finally { button.disabled = !Screen.possible(); button.textContent = "Choose a tab"; }
   }
