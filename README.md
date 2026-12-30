@@ -1,8 +1,9 @@
-<p align="center"><img src="docs/images/hero.webp" width="100%" alt="AI glasses above a field of gray pins. Then one row of pins rises in violet: pick a face, hear only that person."></p>
+<p align="center"><img src="docs/images/screen.webp" width="100%" alt="The app showing a shared tab with two people talking. Clicking Person 1 darkens the rest of the picture and keeps only that voice, then the same for Person 2."></p>
+<p align="center"><sub>The real app, recorded. Drawn figures cover the people in the test clip. <a href="docs/images/demo.mp4">Watch it with sound</a> (20 seconds).</sub></p>
 
 <p align="center">
-  <b>Open-source hearing for noisy rooms.</b><br>
-  Click a person. Everyone else goes quiet.
+  <b>Click a person on your screen. Hear only them.</b><br>
+  Free, open source, and it runs on your own computer.
 </p>
 
 <p align="center">
@@ -16,44 +17,51 @@
   <a href="#what-works-today">What works today</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="docs/TRAINING.md">Train it</a> ·
-  <a href="#where-this-is-going">Where it is going</a>
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/PRODUCT.md">Product plan</a>
 </p>
 
 ---
 
 ## Everyone is talking. You want one voice.
 
-You are at a loud dinner. Six people are talking. You want to hear **one** of them.
+A debate where they all speak at once. A panel with one microphone. A meeting room where four people share one laptop. You want to hear **one** of them.
 
-Earbuds make everyone quieter. Directional microphones follow wherever *you* turn. Neither knows who you care about.
+Turning it up makes everyone louder. Noise cancelling removes the fan, not the other people. Neither knows who you care about.
 
-**What if you could simply point at a person?**
-
-<p align="center"><img src="docs/images/clip.webp" width="88%" alt="The app: clicking Person 1 darkens the rest of the picture and keeps only that voice, then the same for Person 2"></p>
-<p align="center"><sub>The real app, recorded on a test clip. Drawn figures cover the people in it.</sub></p>
+**So click the person you want.** Share the tab, click a face, and everyone else goes quiet.
 
 One recording goes in. Each person comes out on their own:
 
 <p align="center"><img src="docs/images/split.png" width="100%" alt="Three sound strips: the mixed recording, then the separate voice the app produced for Person 1 and for Person 2"></p>
 <p align="center"><sub>Real output. The top strip is a 13-second test mix; the other two are what the app made from it.</sub></p>
 
-It all runs on your own computer, with no account and no cloud. One day this should live in a pair of glasses. The software comes first, and you can run it today.
+It all runs on your own computer, with no account and no cloud.
+
+**Good for:** debates, panels, podcasts and interviews with people talking over each other, webinars, and recorded meetings.
+
+**Not for:** ordinary calls where everyone has their own microphone, because the call already keeps those voices apart. And not yet for talking in a call, because the sound comes 2 seconds late.
 
 ## What works today
 
-There are four versions, all built on the same engine.
+There are four ways to use it, all built on the same engine.
 
 | Version | What it does | Status |
 | --- | --- | --- |
 | **Clips** | Open a video of people talking over each other and click a face | ✅ **Works now** |
-| **Live on a laptop** | The same with your camera and microphone | 🟡 **Early version.** Our trained voice follower is built in, but it learned from clean speech, so noise, echo and crowds weaken it. Not yet tried in real rooms |
+| **This screen** | Share a browser tab, click a face in it, and hear only that person, full screen if you like | 🟡 **New, for watching.** Picture and sound play together, 2 seconds late. Needs Chrome or Edge, and faces about 50 pixels wide or more. Not yet tried on a real call |
+| **Live on a laptop** | The same with your camera and microphone | 🟡 **Early version.** The voice comes about 1.6 seconds late. Our trained voice follower has almost no delay and can be switched on, but it learned from clean speech and often lets other voices through |
 | **Phone** | Open the page on your phone, over your own Wi-Fi | 🟡 **Same early version.** The page was tested with an emulated phone, not yet a real one |
-| **Glasses** | An Android app for Ray-Ban Meta and Oakley Meta cameras | 🟠 **Written, not yet tried on glasses.** [Details](android/README.md) |
 
-**The missing piece is training for real rooms.** Clips use [Falcon](https://github.com/JusperLee/Falcon), a published open model that reads lips. Live uses Falcon to learn a voice, then our own model, the *voice follower*, to follow it by sound alone within milliseconds. The follower has now had its first full training run and [comes with the app](focused_hearing/assets/follower/README.md). That run used clean recordings of two people. Next it must [learn noise, echo and crowds](docs/TRAINING.md), which can be done on free GPUs.
+**The missing piece is training for real rooms.** Clips, This screen and Live use [Falcon](https://github.com/JusperLee/Falcon), a published open model that reads lips but needs a second or more. For instant sound, our own model, the *voice follower*, learns a voice from Falcon and then follows it by sound alone within milliseconds. The follower has now had its first full training run and [comes with the app](focused_hearing/assets/follower/README.md). That run used clean recordings of two people. Next it must [learn noise, echo and crowds](docs/TRAINING.md), which can be done on free GPUs.
 
 <p align="center"><img src="docs/images/live.png" width="100%" alt="The live page following Person 1, on a laptop and on a phone"></p>
 <p align="center"><sub>The earlier preview on a laptop and in an emulated phone. Drawn figures cover the people in the test clip.</sub></p>
+
+### From click to clear, screen by screen
+
+<p align="center"><img src="docs/images/screens.png" width="100%" alt="Six wireframes: everyone, learning, following, out of view, unsure, and switching between voices"></p>
+<p align="center"><sub>Every state is in the app. Screens 4 and 5 use the voice follower.</sub></p>
 
 ## Start in two minutes
 
@@ -67,7 +75,17 @@ pip install .
 focused-hearing
 ```
 
-Your browser opens. Choose a video, or switch to **Live**. Wear earphones for Live, or the sound feeds back into the microphone.
+Your browser opens. Then:
+
+1. Choose **This screen** and click **Choose a tab**.
+2. Pick the tab with your video, and leave **Also share tab audio** on.
+3. Click a face. Press **F** for full screen, and **Escape** to hear everyone again.
+
+The tab goes silent and plays inside the app instead, 2 seconds late, with picture and sound together. This needs Chrome or Edge.
+
+**Fewer steps:** add the [Chrome button](extension/README.md) and press it on the tab you are watching. It opens in the app straight away.
+
+You can also open a video file in **Clip**, or use your camera and microphone in **Live**. Wear earphones for Live, or the sound feeds back into the microphone.
 
 | Command | What it does |
 | --- | --- |
@@ -83,31 +101,22 @@ On an Apple M4, a 13-second clip with two people is ready in about 20 seconds. A
 
 ## How it works
 
-<p align="center"><img src="docs/images/how.png" width="100%" alt="Three steps: it sees who is talking, learns that voice, then follows it by sound alone"></p>
+Lips tell you *exactly* whose voice is whose. The app finds every face, reads the lips of the one you click, and keeps only the sound that fits them.
 
-Here is the puzzle. Lips tell you *exactly* whose voice is whose, but reading them is slow. Live sound cannot wait: a late voice is worse than a noisy one.
+Reading lips takes a second or more. When you are watching something, that does not matter: the app plays the voice 2 seconds late and holds the picture back to match.
 
-So we split the job in two. **A slow loop decides who. A fast loop does the listening.** The camera is a guide, not a middleman.
+<p align="center"><img src="docs/images/system-screen.png" width="100%" alt="System diagram: a browser tab, camera and microphone, or video file goes to your computer. It finds faces, lines up picture and sound, reads lips and checks the voice, then plays the chosen voice 2 seconds late with the picture held back to match. A voice follower is optional in Live."></p>
 
-```mermaid
-flowchart LR
-    subgraph slow["Slow loop: whose voice?"]
-        cam[Camera] --> faces[Find faces] --> lips[Read lips] --> sample["Voice sample<br/>2 to 4 s"]
-    end
-    subgraph fast["Fast loop: every 10 ms"]
-        mic[Microphone] --> follow[Voice follower] --> ear[Earphones]
-    end
-    sample --> follow
-```
+Talking face to face, or in a call, is harder: late sound is worse than noisy sound. For that we are training a small model of our own, the *voice follower*. Lips teach it a voice, and then it follows that voice by sound alone, 10 ms at a time. It is not good enough yet.
 
-Pictures are never in the path of the sound, so a slow camera cannot delay what you hear.
+The [architecture guide](docs/ARCHITECTURE.md) covers every step, rule, message and failure.
 
 ### Three problems worth solving
 
 <details>
 <summary><b>What happens when they turn away?</b></summary><br>
 
-Many lip-based systems need the face the whole time. Real people look down, turn round and walk behind you. So we use the face for a few seconds, only to learn the voice. After that, a small sound model follows it alone.
+You hear everyone until they are back, never silence. Videos cut between cameras all the time, so the app remembers how each person looked and sounded, and carries on when they return. The voice follower goes further: it keeps the voice with no face in view.
 </details>
 
 <details>
@@ -119,17 +128,26 @@ Lip reading falls apart when picture and sound are 80 ms out of step, and every 
 <details>
 <summary><b>How does it know it has the wrong person?</b></summary><br>
 
-While the voice follower runs, the app keeps comparing what you hear with the voice you chose. If they stop matching, it tells you. And if anything breaks, you hear the whole room, never silence.
+It keeps comparing each new piece of the voice with the one you chose. After a cut, a face that looks right but sounds wrong is treated as someone else. And if anything breaks, you hear everyone, never silence.
 </details>
 
 ## Results, honestly
 
 Some of this is proven and some is still a target. We would rather show you which is which.
 
-<p align="center"><img src="docs/images/results.png" width="100%" alt="The live model improved speech by 1.8 dB in a short trial; the published result to beat is 14.15 dB. The camera delay was found within 80 ms in 25 of 34, 38 of 42 and 22 of 22 tests with one, two and three stretches of speech."></p>
-<p align="center"><sub>The 1.8 dB here is from the first short trial. The full run is in the scoreboard below.</sub></p>
+### This screen
 
-### Scoreboard
+Ten pairs of people from [CREMA-D](https://github.com/CheyneyComputerScience/CREMA-D) talking over each other, played in one Chrome tab and shared with the app. We scored the sound that came out.
+
+| Test | Right person | Voice cleaner by |
+| --- | --- | --- |
+| Clean video | 10 of 10 | 7.0 dB |
+| Clean video, choosing the other person | 10 of 10 | 5.7 dB |
+| Imitated call quality | 10 of 10 | 5.7 dB |
+
+These were actors facing the camera, two at a time, with no echo. Lip reading works best on faces at least 50 pixels wide.
+
+### Voice follower
 
 | Goal | Target | Ours | Status |
 | --- | --- | --- | --- |
@@ -167,23 +185,25 @@ Runs survive being cut off and carry on in the next session. The **[training gui
 - [x] Voice follower: model, streaming, export
 - [x] Clips: click a face, hear that person
 - [x] Live on a laptop and phone, as a preview
-- [x] Glasses app code
+- [x] **This screen**: share a tab, click a face, full screen
 - [x] Training on free GPUs, English and Indian languages
 - [x] First full training run, built into the app
-- [ ] **Next: train for noise, echo and crowds**
+- [ ] **Next: train for calls, echo and crowds**, so it can work without the delay
+- [x] A [Chrome button](extension/README.md) that opens the tab you are on in the app (first version)
+- [ ] The button in the Chrome Web Store, working without the Python app
 - [ ] Pass 14.15 dB on Libri2Mix
-- [ ] Try it on real phones and glasses, and measure the real delay
+- [ ] Try it on real phones, and measure the real delay
 - [ ] Hindi, Punjabi and mixed speech
 - [ ] Listening tests in real rooms, with people who find noisy places hard
-- [ ] Run fully on the phone, then on glasses of our own
+- [ ] Run without installing anything
 
 ## Privacy and safety
 
 - **Nothing leaves your computer.** No account, no analytics. The internet is used only to download models.
-- **Live keeps nothing.** Sound, mouth pictures and voice samples stay in memory and go when you stop. Clips are deleted when you close them.
+- **Nothing is recorded.** In This screen and Live, sound, mouth pictures and voice samples stay in memory and go when you stop. Clips are deleted when you close them.
 - **It never says who someone is.** People are "Person 1" and "Person 2".
 - **Phone access is locked** with a new key each start and an encrypted connection.
-- Do not use it to listen to people without their knowledge.
+- In a call, tell people you use it. Do not use it to listen to people without their knowledge.
 
 This is not a hearing aid or a medical device. It can hide alarms and traffic, so use it sitting down, indoors.
 
@@ -191,6 +211,8 @@ This is not a hearing aid or a medical device. It can hide alarms and traffic, s
 
 - The voice follower learned from clean speech. Noise, echo and three or more voices weaken it, and it may let others through.
 - Very similar voices, strong echo and covered mouths are hard.
+- This screen plays 2 seconds late and needs Chrome or Edge. It has been tested on two people at a time, on an Apple M4, and not yet on a real call.
+- If someone else appears in the same place with the same background, it can take them for the person you chose.
 - Clips are limited to 60 seconds and 300 MB.
 - Lip quality depends on seeing the mouth. Small, dark or side-on faces work less well.
 
@@ -201,12 +223,14 @@ This is not a hearing aid or a medical device. It can hide alarms and traffic, s
 | [`focused_hearing/`](focused_hearing) | The app: faces, lips, lock, sound, server and page |
 | [`focused_hearing/follower.py`](focused_hearing/follower.py) | The voice follower ([how it works](docs/MODEL.md)) |
 | [`train/`](train) and [`notebooks/`](notebooks) | Training, benchmark and free-GPU notebooks |
-| [`android/`](android) | The glasses app |
+| [`android/`](android) | An experiment: [the glasses](docs/GLASSES.md) and their Android app |
+| [`docs/`](docs) | [Architecture](docs/ARCHITECTURE.md), [product plan](docs/PRODUCT.md), [model](docs/MODEL.md) and [training](docs/TRAINING.md) |
+| [`extension/`](extension) | The Chrome button |
 | [`tests/`](tests) | `pip install ".[test]" && pytest` |
 
 ## Use it, change it, share it
 
-Focused Hearing is open source under [Apache 2.0](LICENSE): free for anyone, including in commercial products. Help is welcome, above all with training and with testing on real phones and glasses. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Focused Hearing is open source under [Apache 2.0](LICENSE): free for anyone, including in commercial products. Help is welcome, above all with training, and with trying it on real calls and videos. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Related work
 
@@ -235,6 +259,5 @@ The licence covers our code. It cannot give you rights to other companies' paten
 - [Falcon](focused_hearing/falcon_model/NOTICE.md) and MediaPipe Face Landmarker (Apache 2.0), YuNet (MIT), Figtree typeface (OFL)
 - [Resemblyzer](https://github.com/resemble-ai/Resemblyzer) (Apache 2.0), for checking the voice is still the right one
 - [LibriMix](https://github.com/JorisCos/LibriMix) mixture lists ([MIT](train/recipes/LICENSE-LibriMix.txt)). SpeakerBeam's list of voice samples allows evaluation only, so it is downloaded when needed and not included
+- [CREMA-D](https://github.com/CheyneyComputerScience/CREMA-D) (Open Database License): the voices in the demo and the This screen tests
 - LibriSpeech and DEMAND (CC BY 4.0). Credit both if you publish weights trained on them
-
-The glasses in the pictures are a design concept, rendered in Blender.
