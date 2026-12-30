@@ -1,6 +1,7 @@
 // Shared by both modes: the tabs, the faces drawn over the picture, and the sound field under it.
 import { Clips } from "./clips.js";
 import { Live } from "./live.js";
+import { Screen } from "./screen.js";
 
 export const $ = (id) => document.getElementById(id);
 export const show = (id, on = true) => { $(id).hidden = !on; };
@@ -95,7 +96,7 @@ export function drawField(room, voice, at) {
 /** Loudness as a height from 0 to 1, on a scale close to how we hear it. */
 export const height = (rms) => Math.max(0, Math.min(1, (20 * Math.log10(rms + 1e-6) + 58) / 46));
 
-const modes = { clip: new Clips(), live: new Live() };
+const modes = { clip: new Clips(), live: new Live(), screen: new Screen() };
 let mode = "clip";
 export const about = await fetch("/api/about").then((r) => r.json()).catch(() => ({}));
 
@@ -105,15 +106,17 @@ function open(next) {
   mode = next;
   document.body.dataset.mode = next;
   document.body.dataset.ready = "1";
-  for (const m of ["clip", "live"]) $(`tab-${m}`).setAttribute("aria-selected", m === next);
-  for (const id of ["frame", "clip-start", "live-start", "work", "deck", "view"]) show(id, false);
+  for (const m of Object.keys(modes)) $(`tab-${m}`).setAttribute("aria-selected", m === next);
+  for (const id of ["frame", "clip-start", "live-start", "screen-start", "work", "deck", "view", "held", "full"]) show(id, false);
+  show("video");
   $("faces").replaceChildren(); $("who").dataset.key = ""; $("caption").textContent = ""; facts([]);
   modes[next].enter(about);
 }
-for (const m of ["clip", "live"]) $(`tab-${m}`).addEventListener("click", () => open(m));
+for (const m of Object.keys(modes)) $(`tab-${m}`).addEventListener("click", () => open(m));
 addEventListener("keydown", (e) => {
   if (e.target.matches("input[type=range],select,textarea") && e.key !== "Escape") return;
   if (e.key === "Escape") modes[mode].pick(0);
+  else if (e.key === "f" && mode === "screen" && !e.metaKey && !e.ctrlKey && !$("full").hidden) modes.screen.full();
   else if (/^[0-9]$/.test(e.key)) $("who").children[+e.key]?.click();
   else if (e.key === " " && mode === "clip" && !e.target.matches("button,label,a")) { e.preventDefault(); modes.clip.toggle(); }
 });
@@ -128,4 +131,5 @@ async function health() {
   setTimeout(health, a?.models === "ready" ? 15000 : 1500);
 }
 health();
-open(location.hash.startsWith("#live") ? "live" : "clip");
+show("tab-screen", !about.phone);
+open(location.hash.startsWith("#live") ? "live" : location.hash === "#screen" && !about.phone ? "screen" : "clip");

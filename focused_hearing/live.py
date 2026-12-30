@@ -7,16 +7,16 @@ import threading
 import time
 from collections import deque
 
-import cv2
 import numpy as np
 
 from .falcon import best_lag
-from .faces import Finder, even
+from .faces import SMALL, FarFinder, Finder, even
 from .lock import Lock
 
 SR, FPS = 16000, 25
 KEEP = 8
 HOLD = SR // 50                                      # 20 ms kept back to blend one piece into the next
+CATCH_UP = 1.9                                       # screens play 2 s late, so this much of the past can still be mended
 
 
 class Ring:
@@ -46,16 +46,22 @@ class Session:
     """One person using the live page. `send(message)` gets dictionaries (for the page) and
     ("voice", sample, is_new_person) or ("lips", index, sound) for whatever is playing the sound."""
 
-    def __init__(self, models, send, preview, glasses=False):
-        self.models, self.send, self.preview = models, send, preview
+    def __init__(self, models, send, preview, source="camera"):
+        """source: "camera", "glasses" (pictures come over Bluetooth) or "screen" (a shared tab)."""
+        self.models, self.send, self.screen, glasses = models, send, source == "screen", source == "glasses"
+        self.preview = preview or self.screen
         self.room, self.played = Ring(), Ring()
         # How late pictures can be, in frames: 480 ms for a camera here, 800 ms for one that comes over Bluetooth.
-        self.spare = 20 if glasses else 12
-        self.lags = list(range(0 if glasses else -4, self.spare + 1, 2))
+        # A shared tab's pictures arrive a little before its sound, and videos have offsets of their own.
+        self.spare = 9 if self.screen else 20 if glasses else 12
+        self.lags = list(range(-9, 7)) if self.screen else list(range(0 if glasses else -4, self.spare + 1, 2))
         self.looks, self.pictures, self.stopped = {}, deque(maxlen=3), threading.Event()
         self.woken, self.guard = threading.Event(), threading.RLock()
-        self.finder, self.lock = Finder(), Lock(models.prints, self._changed)
-        self.lag, self.lag_sure, self.levels, self.lined, self.quiet = 0, False, [], 0, 0
+        self.finder, self.lock = FarFinder() if self.screen else Finder(), Lock(models.prints, self._changed)
+        # On a screen we start with the usual delay at once and correct it while playing.
+        self.lag, self.lag_sure = (-2, True) if self.screen else (0, False)
+        self.levels, self.lined, self.quiet = [], 0, 0
+        self.trial, self.first, self.small, self.same, self.read_at, self.reads = None, {}, set(), {}, 0.0, 0
         self.done, self.tail, self.spent, self.last_seen = 0, None, 0.0, {}
         self.notice = None
         self.threads = [threading.Thread(target=f, daemon=True) for f in (self._watch, self._think)]
@@ -65,6 +71,11 @@ class Session:
     # -- from the page ----------------------------------------------------------------
     def picture(self, when, jpeg):
         """A camera picture taken at `when` seconds on the sound's clock."""
+        if self.screen:
+            try:
+                return self.finder.put(jpeg, when)
+            except OSError:                              # the watching thread says so
+                return
         self.pictures.append((when, jpeg))
         self.woken.set()
 
@@ -112,37 +123,56 @@ class Session:
 
     newest = 0.0
 
-    def _watch(self):
+    def _found(self):
+        """Each picture's faces as (when, (faces, width, height)), until the session stops."""
         while not self.stopped.is_set():
+            if self.screen:
+                try:
+                    got = self.finder.get(0.5)
+                except (EOFError, OSError):
+                    if not self.stopped.is_set():
+                        self.send({"type": "error", "text": "The face finder stopped. Press Stop, then start again."})
+                    return
+                if got:
+                    yield got
+                continue
             self.woken.wait(0.5)
             self.woken.clear()
             while self.pictures and not self.stopped.is_set():
                 when, jpeg = self.pictures.popleft()
-                picture = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
-                if picture is None or when <= self.newest:
-                    continue
-                faces = self.finder(cv2.cvtColor(picture, cv2.COLOR_BGR2RGB), when)
-                h, w = picture.shape[:2]
-                with self.guard:
-                    self.newest = when
-                    for f in faces:
-                        self.looks.setdefault(f.id, deque()).append((when, f.crop))
-                        self.last_seen[f.id] = when
-                    for i in list(self.looks):
-                        while self.looks[i] and self.looks[i][0][0] < when - 6:
-                            self.looks[i].popleft()
-                        if not self.looks[i]:
-                            del self.looks[i], self.last_seen[i]
-                    before = self.lock.state
-                    self.lock.seen(self.last_seen.get(self.lock.face), when)
-                    if self.lock.state == "learning" and when - self.last_seen.get(self.lock.face, -9) > 3:
-                        self.notice = "That face left before the voice was learned."
-                        self.lock.everyone()
-                    if self.lock.state != before:
-                        self.tell()
-                self.send({"type": "faces", "t": when, "faces": [
-                    {"id": f.id, "box": [round(float(v), 4) for v in (f.box[0] / w, f.box[1] / h, f.box[2] / w, f.box[3] / h)],
-                     "open": round(f.opening, 3)} for f in faces]})
+                yield when, self.finder.see(jpeg, when) if when > self.newest else None
+
+    def _watch(self):
+        for when, got in self._found():
+            if got is None or when <= self.newest:
+                continue
+            faces, w, h = got
+            with self.guard:
+                for f in faces:                      # a picture already on its way may still have the old number
+                    f.id = self.same.get(f.id, f.id)
+                self.newest = when
+                self.small = {f.id for f in faces if f.box[2] - f.box[0] < SMALL}
+                for f in faces:
+                    self.first.setdefault(f.id, when)
+                    self.looks.setdefault(f.id, deque()).append((when, f.crop))
+                    self.last_seen[f.id] = when
+                    if f.jumped and f.id == self.lock.face and not self.lock.jumped:
+                        self.lock.jump()
+                for i in list(self.looks):
+                    while self.looks[i] and self.looks[i][0][0] < when - 6:
+                        self.looks[i].popleft()
+                    if not self.looks[i]:
+                        del self.looks[i], self.last_seen[i]
+                before = self.lock.state
+                self.lock.seen(self.last_seen.get(self.lock.face), when)
+                if self.lock.state == "learning" and when - self.last_seen.get(self.lock.face, -9) > (20 if self.screen else 3):
+                    self.notice = "That face left before the voice was learned."
+                    self.lock.everyone()
+                if self.lock.state != before:
+                    self.tell()
+            self.send({"type": "faces", "t": when, "faces": [
+                {"id": f.id, "box": [round(float(v), 4) for v in (f.box[0] / w, f.box[1] / h, f.box[2] / w, f.box[3] / h)],
+                 "open": round(f.opening, 3), "small": f.id in self.small} for f in faces]})
 
     # -- thinking ----------------------------------------------------------------------
     def _think(self):
@@ -151,10 +181,16 @@ class Session:
             try:
                 with self.guard:
                     face, state = self.lock.face, self.lock.state
+                    if self.screen and state == "learning" and self.newest - self.last_seen.get(face, 0) > 0.6:
+                        self.lock.left(self.now)
+                        state = self.lock.state
+                        self.tell()
                 if state in ("learning", "following"):
                     self._read_lips(face)
                 elif state in ("away", "lost"):
                     self._look_for_them()
+                if self.screen:
+                    self._keep_lining_up(face, state)
                 if state in ("following", "away", "lost") and time.monotonic() - checked > 1 and not self.preview:
                     checked = time.monotonic()
                     self._check_ear()
@@ -180,7 +216,7 @@ class Session:
         return 0 if seen is None else min(self.room.end, int((seen - lag / FPS) * SR))
 
     def _read_lips(self, face):
-        if len(self.levels) < 4 and self._line_up(face):
+        if not self.screen and len(self.levels) < 4 and self._line_up(face):
             return
         hop, window = (max(0.5, 1.4 * self.spent), 2.0) if self.preview else (max(1.0, 1.4 * self.spent), 3.0)
         end = self._end(face, self.lag)
@@ -193,8 +229,10 @@ class Session:
             return
         begin = time.monotonic()
         voice = self.models.falcon(*got)
-        self.spent = 0.7 * self.spent + 0.3 * (time.monotonic() - begin)
-        new = min(len(voice) - HOLD, end - self.done) if self.done else int(0.5 * SR)
+        self.read_at, self.reads = time.monotonic(), self.reads + 1
+        self.spent = 0.7 * self.spent + 0.3 * (self.read_at - begin)
+        first = min(CATCH_UP, max(0.5, self._in_view(face, end))) if self.screen else 0.5
+        new = min(len(voice) - HOLD, end - self.done) if self.done else int(first * SR)
         with self.guard:
             if self.lock.face != face:
                 return
@@ -208,6 +246,59 @@ class Session:
             self.tail = voice[-HOLD:].copy()
             self.send(("lips", end - new - HOLD, piece))
         self.done = end
+
+    def _in_view(self, face, end):
+        """Seconds before sample `end` for which this face was in view without a break."""
+        with self.guard:
+            times = [t for t, _ in self.looks.get(face, ())]
+        start = max((b for a, b in zip(times, times[1:]) if b - a > 0.4), default=times[0] if times else self.newest)
+        return end / SR + self.lag / FPS - start
+
+    def _keep_lining_up(self, face, state):
+        """Screens: measure the picture's delay in small steps between other work, on whoever may be talking, and
+        never stop, because the next video can have another delay. Works before anyone is chosen too."""
+        behind = (self.room.end - self.done) / SR
+        if state in ("learning", "following") and (time.monotonic() - self.read_at > 0.05 or behind > 0.6 or self.reads % 2):
+            return                                                   # the voice comes first: only just after a piece of it
+        self.read_at = 0.0
+        if self.trial is None:
+            with self.guard:
+                here = [i for i in self._visible() if i not in self.small] or list(self._visible())
+                if face in here and state == "following":
+                    here = [face]
+            if not here or self.room.end - self.lined < (1.2 if len(self.levels) < 4 else 5) * SR:
+                return
+            self.turn = getattr(self, "turn", 0) + 1
+            who = sorted(here)[self.turn % len(here)]
+            got = self._window(who, self._end(who, self.spare), 2.4, 0, self.spare)
+            if got is None or np.sqrt((got[0] ** 2).mean()) < 0.002:
+                return
+            self.lined = self.room.end
+            half = self.lags[self.turn % 2::2]                       # every other delay now, the rest next time
+            self.trial = [self.models.falcon.each_lag(*got, self.spare, half), [], half]
+        level = next(self.trial[0], None)
+        if level is not None:
+            self.trial[1].append(level)
+            return
+        (_, levels, tried), self.trial = self.trial, None
+        if len(levels) < len(tried):                                 # the lip model failed part way
+            return
+        levels = np.interp(self.lags, tried, levels)
+        if levels.max() <= 0.12:                                     # not talking
+            return
+        self.levels = (self.levels + [levels])[-8:]
+        if len(self.levels) < 4:
+            return
+        # Neighbours count too, and a new delay must be clearly better. In sessions replayed from 20 people the delay was
+        # then more than two frames wrong 0.2% of the time.
+        v = np.convolve(np.pad(np.mean(self.levels, 0), 2, mode="edge"), np.array([1, 2, 3, 2, 1]) / 9, "valid")
+        lag = self.lags[int(v.argmax())]
+        if v.max() > 1.05 * v[self.lags.index(self.lag)]:
+            with self.guard:
+                far, self.lag = abs(lag - self.lag) > 2, lag
+                if far and self.lock.face is not None and state in ("learning", "following"):
+                    self.lock.relearn()                              # learned from badly misplaced lips
+            self.tell()
 
     def _line_up(self, face):
         """Measure how late the camera is. True while there is still not enough to go on.
@@ -243,19 +334,31 @@ class Session:
         """The chosen face is gone. If a face is in view, check whether it is the same person come back."""
         with self.guard:
             faces = [i for i in self._visible() if len(self.looks.get(i, ())) > 50]
+            if self.screen:                                          # those who were there all along are someone else
+                gone = self.last_seen.get(self.lock.face, self.left)
+                self.left = gone
+                faces = [i for i in faces if self.first[i] > gone - 0.5]
         for face in faces:
             end = self._end(face, self.lag)
             if end - self.tried.get(face, 0) < 1.5 * SR:
                 continue
             self.tried[face] = end
-            got = self._window(face, end, 3.0)
+            got = self._window(face, end, 2.4 if self.screen else 3.0)
             if got is not None:
                 voice = self.models.falcon(*got)
                 with self.guard:
-                    if self.lock.returning(face, voice, self.now):
+                    old = self.lock.face
+                    if self.lock.returning(old if self.screen else face, voice, self.now):
+                        if self.screen:                              # on the page they keep their number
+                            self.finder.rename(face, old)
+                            self.same[face] = old
+                            self.looks[old] = self.looks.pop(face)
+                            self.last_seen[old] = self.last_seen.pop(face)
                         self.done, self.tail = 0, None
                         self.tell()
                         return
+
+    left = 0.0                                                       # when the chosen face was last in view
 
     @property
     def tried(self):
@@ -272,6 +375,11 @@ class Session:
 
     # -- to the page ------------------------------------------------------------------
     def _changed(self, kind, voice):
+        if kind == "stranger":
+            face = self.lock.face
+            self.finder.split(face)
+            self.looks.pop(face, None), self.last_seen.pop(face, None)
+            self.done, self.tail = 0, None
         if kind in ("voice", "refresh") and not self.preview:
             self.send(("voice", voice.sample.copy(), kind == "voice"))
 
@@ -280,6 +388,6 @@ class Session:
         self.send({"type": "state", "state": k.state, "face": k.face, "progress": round(k.progress, 2),
                    "voice": k.current.id if k.current else None,
                    "voices": [{"id": v.id, "face": v.face, "seconds": round(len(v.sample) / SR, 1)} for v in k.voices],
-                   "lining_up": not self.lag_sure and k.state == "learning", "lag_ms": self.lag * 40,
+                   "small": k.face in self.small, "lining_up": not self.lag_sure and k.state == "learning", "lag_ms": self.lag * 40,
                    "slow_ms": round(self.spent * 1000), "notice": self.notice})
         self.notice = None

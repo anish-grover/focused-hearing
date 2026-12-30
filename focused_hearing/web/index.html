@@ -14,6 +14,7 @@
   <nav role="tablist" aria-label="Mode">
     <button role="tab" id="tab-clip" aria-controls="stage" aria-selected="true">Clip</button>
     <button role="tab" id="tab-live" aria-controls="stage" aria-selected="false">Live</button>
+    <button role="tab" id="tab-screen" aria-controls="stage" aria-selected="false">This screen</button>
   </nav>
   <p id="health" role="status"></p>
 </header>
@@ -23,6 +24,7 @@
     <div id="frame" hidden>
       <video id="video" playsinline muted></video>
       <img id="view" alt="" hidden>
+      <canvas id="held" hidden></canvas>
       <div id="faces"></div>
       <p id="caption" role="status" aria-live="polite"></p>
     </div>
@@ -54,8 +56,17 @@
         <label>Earphones <select id="out"></select></label>
       </div>
       <label class="check" id="glasses-row"><input type="checkbox" id="glasses"> Use the camera in my glasses (needs the Android app)</label>
+      <label class="check" id="fast-row"><input type="checkbox" id="fast"> Try the fast voice follower: almost no delay, but it often lets other voices through</label>
       <button id="go-live" class="button">Start listening</button>
       <p class="small">Wear earphones. With speakers, the sound feeds back into the microphone.</p>
+    </div>
+
+    <div id="screen-start" class="start" hidden>
+      <h1>Click a person on your screen.<br>Hear only them.</h1>
+      <p>For a video, a webinar or a call you are watching in another tab. Picture and sound both play here, 2 seconds late.</p>
+      <button id="go-screen" class="button">Choose a tab</button>
+      <p class="small" id="screen-note"></p>
+      <p class="small">Nothing is recorded or sent anywhere. In a call, tell people you use it.</p>
     </div>
   </section>
 
@@ -66,12 +77,13 @@
       <button id="play" class="round" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M8 5v14l11-7z"/><path class="s" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
       <div id="who" role="radiogroup" aria-label="Who to hear"></div>
       <label id="room-row"><span>Room</span><input id="room" type="range" min="0" max="100" value="0" aria-label="How much of the room to keep"></label>
+      <button id="full" class="plain" hidden>Full screen</button>
       <button id="done" class="plain">New clip</button>
     </div>
     <dl id="facts"></dl>
   </section>
+  <p id="toast" role="alert" hidden></p>
 </main>
-<p id="toast" role="alert" hidden></p>
 <script type="module" src="app.js"></script>
 </body>
 </html>

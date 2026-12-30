@@ -6,6 +6,9 @@ const SAY = { everyone: "Click a face", learning: "Learning this voice", followi
 export class Live {
   constructor() {
     this.status = { state: "everyone", voices: [] }; this.level = 0;
+    this.wire();
+  }
+  wire() {
     $("go-live").addEventListener("click", () => this.start());
     for (const r of document.querySelectorAll("[name=output]")) r.addEventListener("change", () => this.choices());
   }
@@ -16,8 +19,8 @@ export class Live {
     $("room").value = this.level * 100;
     $("done").textContent = "Stop";
     $("laptop-choice").querySelector("input").disabled = about.phone;
-    $("live-note").textContent = about.follower ? "Click a face, and keep listening after they turn away."
-      : "Preview: the live model is missing, so the voice comes about 1.6 s late and stops when the face leaves the picture.";
+    show("fast-row", about.follower);
+    $("live-note").textContent = "Click a face. The voice comes about 1.6 s late, and stops when the face leaves the picture.";
     if (location.hash === "#live-glasses") $("glasses").checked = true;
     this.choices();
   }
@@ -38,6 +41,7 @@ export class Live {
     const button = $("go-live");
     button.disabled = true; button.textContent = "Starting…";
     try {
+      this.fast = this.about.follower && $("fast").checked;
       this.output = output; this.glasses = glasses; this.running = true; this.rooms = []; this.voices = []; this.numbers = {}; this.boxes = [];
       if (!navigator.mediaDevices) throw new Error("This browser blocks the camera and microphone on this address.");
       const video = glasses ? false : { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: this.about.phone ? "environment" : "user" };
@@ -45,7 +49,7 @@ export class Live {
       if (video || audio) this.media = await navigator.mediaDevices.getUserMedia({ video, audio });
       if (output === "page") await this.ear();
       await this.connect();
-      this.send({ type: "start", output, glasses, mic: $("mic").value, out: $("out").value });
+      this.send({ type: "start", output, glasses, fast: this.fast, mic: $("mic").value, out: $("out").value });
       await new Promise((ok, no) => { this.started = ok; this.failed = no; });
       this.send({ type: "mix", room: this.level, volume: 1 });
       show("live-start", false); show("frame"); show("deck"); show("video", !glasses); show("view", glasses);
@@ -61,12 +65,11 @@ export class Live {
   }
 
   // -- sound in this page ---------------------------------------------------------------
-  async ear() {
+  async ear(options = { preview: !this.fast, delay: this.fast ? 0.03 : 1.6 }) {
     this.context = new AudioContext({ sampleRate: 16000, latencyHint: "interactive" });
     await this.context.audioWorklet.addModule("ear.js");
-    const preview = !this.about.follower;
-    if (!preview) await this.models();
-    this.node = new AudioWorkletNode(this.context, "ear", { numberOfInputs: 1, outputChannelCount: [2], processorOptions: { preview, delay: preview ? 1.6 : 0.03 } });
+    if (this.fast) await this.models();
+    this.node = new AudioWorkletNode(this.context, "ear", { numberOfInputs: 1, outputChannelCount: [2], processorOptions: options });
     if (this.link) this.node.port.postMessage({ type: "model", port: this.link }, [this.link]);
     this.node.port.onmessage = ({ data }) => this.sound(data);
     this.context.createMediaStreamSource(new MediaStream(this.media.getAudioTracks())).connect(this.node).connect(this.context.destination);
@@ -96,7 +99,7 @@ export class Live {
     if (!this.context) return;                                                  // a last message after Stop
     this.zero ??= this.context.currentTime - (m.at + 1600) / 16000;             // sample 0 on the context's clock
     this.binary(2, m.at, m.room);
-    if (this.about.follower && m.focus) this.binary(3, m.at, m.played);
+    if (this.fast && m.focus) this.binary(3, m.at, m.played);
     const rms = (x) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
     this.push(rms(m.room), m.focus ? rms(m.played) : 0);
     this.numbers.delay = Math.round(m.delay + ((this.context.outputLatency || this.context.baseLatency || 0) * 1000));
@@ -108,7 +111,7 @@ export class Live {
   }
   want() {
     const s = this.status.state;
-    this.node?.port.postMessage({ type: "want", on: this.about.follower ? ["following", "away", "lost"].includes(s)
+    this.node?.port.postMessage({ type: "want", on: this.fast ? ["following", "away", "lost"].includes(s)
       : s === "following" || (s === "learning" && !this.status.lining_up) });
   }
 
@@ -141,11 +144,11 @@ export class Live {
     else if (m.type === "state") {
       this.status = m;
       if (m.notice) toast(m.notice);
-      if (!this.about.follower || ["everyone", "learning"].includes(m.state)) this.want();       // a trained voice starts when learned
-      const preview = !this.about.follower;
-      $("caption").textContent = m.state === "learning" ? (m.lining_up ? "Measuring the camera delay" : `${SAY.learning} ${Math.round(m.progress * 100)}%`)
+      if (!this.fast || ["everyone", "learning"].includes(m.state)) this.want();       // a trained voice starts when learned
+      const preview = !this.fast;
+      if (!this.words) $("caption").textContent = m.state === "learning" ? (m.lining_up ? "Measuring the camera delay" : `${SAY.learning} ${Math.round(m.progress * 100)}%`)
         : preview && m.state === "away" ? "Out of view. The preview needs to see them, so you hear everyone." : SAY[m.state];
-    } else if (m.type === "level") { this.push(m.room, m.played ?? 0); this.numbers.late = m.late; if (this.about.follower) this.numbers.step = `worst ${m.worst_ms} ms`; }
+    } else if (m.type === "level") { this.push(m.room, m.played ?? 0); this.numbers.late = m.late; if (this.fast) this.numbers.step = `worst ${m.worst_ms} ms`; }
     else if (m.type === "card") this.numbers.card = `${m.card_ms} ms`;
   }
   bytes(data) {
