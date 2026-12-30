@@ -21,14 +21,14 @@ CODE = Path(__file__).resolve().parent.parent
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--setup", choices=["benchmark", "real"], default="benchmark")
+    p.add_argument("--setup", choices=["benchmark", "real", "call"], default="benchmark")
     p.add_argument("--size", default="live")
     p.add_argument("--speech", choices=["100", "460"], default="100")
     p.add_argument("--also", nargs="*", default=[], help="Indian languages to add, for example: hindi punjabi")
     p.add_argument("--hours", type=float, default=1.0)
     p.add_argument("--gpu", choices=list(PRICE), default="a10g-large")
     p.add_argument("--batch", type=int, default=16)
-    p.add_argument("--start-run", help="begin from the best weights of an earlier run")
+    p.add_argument("--start-run", help="begin from the best weights of an earlier run, or built-in for the ones that come with the app")
     p.add_argument("--name", help="reuse a name to carry on that run")
     p.add_argument("--repo", help="default: your-name/focused-hearing (made private)")
     p.add_argument("--code-only", action="store_true", help="upload the training code to your private repo, start nothing")
@@ -45,7 +45,7 @@ def main():
         api.create_repo(repo, private=True, exist_ok=True)
         api.upload_folder(repo_id=repo, folder_path=CODE, path_in_repo="code", commit_message="Training code",
                           allow_patterns=["train/*.py", "train/recipes/*", "focused_hearing/__init__.py",
-                                          "focused_hearing/follower.py", "LICENSE"])
+                                          "focused_hearing/follower.py", "focused_hearing/assets/follower/best.pt", "LICENSE"])
 
     if a.code_only:
         send_code()
@@ -60,7 +60,7 @@ def main():
                "--batch", str(a.batch), "--name", a.name or f"{a.setup}-{a.size}"]
     options += ["--also", *a.also] if a.also else []
     if a.start_run:
-        options += ["--start", f"hub:runs/{a.start_run}/best.pt"]
+        options += ["--start", "built-in" if a.start_run == "built-in" else f"hub:runs/{a.start_run}/best.pt"]
     job = run_uv_job(str(CODE / "train/job.py"), script_args=[repo, *options], flavor=a.gpu,
                      timeout=f"{int(limit * 60)}m", secrets={"HF_TOKEN": token})
     print(f"Started. Watch it here: {job.url}\nWhen it ends, the last line starts with RESULT.")

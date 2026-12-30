@@ -1,6 +1,6 @@
 # Training the live model
 
-The app has one part of our own to train: the **voice follower**, which keeps one person by sound alone. Step 1 below has had [one full run](../focused_hearing/assets/follower/README.md), and those weights come with the app. Step 2 is the most useful thing to do next: start it with `--start focused_hearing/assets/follower/best.pt`. This page covers which speech to use, where to train for little or nothing, and what to run.
+The app has one part of our own to train: the **voice follower**, which keeps one person by sound alone. Step 1 below has had [one full run](../focused_hearing/assets/follower/README.md), and those weights come with the app. Step 2 is the most useful thing to do next. This page covers which speech to use, where to train for little or nothing, and what to run.
 
 Prices, limits and licences were read on 27 December 2026. Check them again before you spend anything.
 
@@ -46,11 +46,13 @@ In the order to try them.
 | Step | Goal | Command |
 | --- | --- | --- |
 | 1. Compare | Beat **14.15 dB and 95.93%** right person on Libri2Mix | `--setup benchmark --size live` |
-| 2. Real rooms | Noise, echo and up to three other people. **This is the model to use in the app** | `--setup real --size live --start-run benchmark-live` |
+| 2. Calls and rooms | Noise, echo, up to three other people, many microphones and web-call compression. **This is the model to use in the app** | `--setup call --size live --start-run built-in` |
 | 3. Languages | Hindi and Punjabi, scored on people it never heard | step 2 plus `--also hindi punjabi`, new `--name` |
-| 4. Phone | A smaller model for phones | `--setup real --size small` |
+| 4. Phone | A smaller model for phones | `--setup call --size small` |
 
-Those are options for `train/launch.py`; the notebooks have the same settings at the top. Step 1 matters for credibility. Step 2 matters for users.
+Those are options for `train/launch.py`; the notebooks have the same settings at the top. In the notebooks, step 2 is `SETUP = "call"` and `START_RUN = "built-in"`. `--setup real` is the same without the microphones and compression.
+
+**Why `call`?** On recordings unlike its training speech, the built-in model gained 2.9 dB even with a perfect voice sample, against 11 dB on audiobook voices. Different microphones and web-call compression (Opus, about 20 to 60 kbit/s) are two likely reasons. This setup has had only a short trial to show that it runs; nobody has done the full run yet. Step 1 matters for credibility. Step 2 matters for users.
 
 ### Commands
 

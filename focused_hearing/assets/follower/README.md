@@ -53,5 +53,5 @@ LibriSpeech `train-clean-100`, mixed fresh for each example: 130,000 steps on Te
 To carry on from these weights with noise, echo and crowds:
 
 ```bash
-python train/train.py --setup real --start focused_hearing/assets/follower/best.pt
+python train/train.py --setup call --start built-in
 ```
