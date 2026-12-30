@@ -49,7 +49,7 @@ def serve(a):
               "  Your phone will warn about the certificate, because this computer made it. That is expected;\n"
               "  the long code after #cert= is its fingerprint. The glasses app checks it for you.\n")
     if not installed():
-        print("  No trained live model is installed, so Live runs as a preview, about 1.6 s behind.\n")
+        print("  The live model is missing, so Live runs as a preview, about 1.6 s behind.\n")
     sys.stdout.flush()
     if not a.no_open:
         threading.Timer(1.2, webbrowser.open, (address,)).start()
@@ -92,11 +92,12 @@ def check(_):
         return f"{sd.query_devices(kind='input')['name']} -> {sd.query_devices(kind='output')['name']}"
 
     def live():
-        from .ear import MODEL, installed
+        from .ear import BUILT_IN, installed, model_folder
         from .sound import speed
         if not installed():
-            raise RuntimeError(f"none in {MODEL}: Live runs as a preview until you train one")
-        return "%.1f ms typical, %.1f ms worst 1 in 100, per 10 ms step" % speed()
+            raise RuntimeError("the built-in model is missing: Live runs as a preview")
+        return "%s, %.1f ms typical, %.1f ms worst 1 in 100, per 10 ms step" % (
+            "built in" if model_folder() == BUILT_IN else "your own", *speed())
 
     from .media import ffmpeg
     from .prints import Prints

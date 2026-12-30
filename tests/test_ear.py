@@ -2,7 +2,8 @@
 import numpy as np
 import pytest
 
-from focused_hearing.ear import HOP, SR, Ear, Follower, Preview
+from focused_hearing import ear as ears
+from focused_hearing.ear import BUILT_IN, HOP, SR, Ear, Follower, Preview
 
 rng = np.random.default_rng(0)
 
@@ -102,3 +103,48 @@ def test_the_model_never_uses_future_sound(exported):
         memory = model.learn(voice)
         a, b = model(x, memory=memory), model(y, memory=memory)
     assert torch.equal(a[:, :8000 - HOP], b[:, :8000 - HOP])
+
+
+def test_the_built_in_model_is_used_until_you_install_your_own(tmp_path, monkeypatch):
+    monkeypatch.setattr(ears, "MODEL", tmp_path / "follower")
+    assert ears.model_folder() == BUILT_IN and ears.installed()
+    (tmp_path / "follower").mkdir()
+    for name in ("learn.onnx", "follow.onnx", "follower.json"):
+        assert ears.model_folder() == BUILT_IN                  # half a model is not used
+        (tmp_path / "follower" / name).touch()
+    assert ears.model_folder() == tmp_path / "follower"
+    assert not ears.installed(tmp_path / "none")                # a folder asked for by name is never swapped
+
+
+def test_the_built_in_files_are_one_model():
+    import torch
+
+    from focused_hearing.follower import load
+    torch.backends.mkldnn.enabled = False
+    model, f = load(BUILT_IN / "best.pt"), Follower(BUILT_IN)
+    assert f.info["config"] == model.config and f.size == model.state_size
+    x, voice = (rng.normal(0, 0.05, n * SR).astype(np.float32) for n in (1, 2))
+    memory, state, out = f.learn(voice), f.start(), []
+    for chunk in x.reshape(-1, HOP):
+        y, state = f.step(chunk, memory, state)
+        out.append(y)
+    with torch.no_grad():
+        whole = model(torch.from_numpy(x)[None], torch.from_numpy(voice)[None])[0].numpy()
+    assert np.abs(np.concatenate(out)[HOP:] - whole[:-HOP]).max() < 1e-4
+
+
+def test_streaming_works_in_pytorch_on_every_chip():
+    """Apple chips could not run one step until oneDNN was turned off for it."""
+    import torch
+
+    from focused_hearing.follower import load
+    before, torch.backends.mkldnn.enabled = torch.backends.mkldnn.enabled, True
+    try:
+        model = load(BUILT_IN / "best.pt")
+        with torch.no_grad():
+            sound, _ = model.step(torch.randn(1, HOP) * 0.05, model.learn(torch.randn(1, SR) * 0.05), torch.zeros(1, model.state_size))
+        assert torch.isfinite(sound).all()
+        with pytest.raises(ValueError, match="at least 800"):
+            model.learn(torch.zeros(1, 799))
+    finally:
+        torch.backends.mkldnn.enabled = before

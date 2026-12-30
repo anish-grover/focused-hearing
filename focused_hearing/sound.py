@@ -164,7 +164,7 @@ def main():
     a = p.parse_args()
     if a.speed:
         if not installed():
-            raise SystemExit("No trained model is installed yet: see the README, Train it yourself.")
+            raise SystemExit("The built-in model is missing. Install the app again.")
         print("%.1f ms typical, %.1f ms worst 1 in 100. The limit is 10 ms; the target is 4 ms." % speed())
     elif a.measure:
         ms = measure(a.mic, a.out)

@@ -1,0 +1,23 @@
+{
+ "run": "benchmark-100",
+ "size": "live",
+ "parameters": 990210,
+ "steps": 130000,
+ "speech_hours": 100,
+ "also": [],
+ "held_out": {
+  "score": 12.208971977233887,
+  "gain_db": 12.208971977233887,
+  "right_person": 0.9791666666666666,
+  "other_alone_db": -27.919984817504883
+ },
+ "libri2mix_test": {
+  "tests": 6000,
+  "complete": true,
+  "gain_db": 11.5980863571167,
+  "median_db": 12.537834167480469,
+  "right_person": 0.9673333333333334,
+  "other_person": 0.020666666666666667,
+  "gain_db_new_samples_only": 11.580469131469727
+ }
+}

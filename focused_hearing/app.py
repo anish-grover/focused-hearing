@@ -28,7 +28,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .clips import Shelf
-from .ear import MODEL, SR, installed
+from .ear import SR, installed, model_folder
 from .models import Models
 
 WEB, ASSETS = Path(__file__).parent / "web", Path(__file__).parent / "assets"
@@ -49,7 +49,7 @@ def unpcm(b):
 def create_app(models=None, key=None, hosts=None, follower=None, runtime=None):
     """key: needed by every request when set. hosts: names this app may be reached by."""
     models, hosts = models or Models(), set(hosts or LOCAL)
-    follower = Path(follower or MODEL)
+    follower = model_folder(follower)
     shelf = Shelf(lambda: models.falcon)
 
     @contextlib.asynccontextmanager

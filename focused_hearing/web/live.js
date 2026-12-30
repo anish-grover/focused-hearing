@@ -17,7 +17,7 @@ export class Live {
     $("done").textContent = "Stop";
     $("laptop-choice").querySelector("input").disabled = about.phone;
     $("live-note").textContent = about.follower ? "Click a face, and keep listening after they turn away."
-      : "Preview: no live model is trained yet, so the voice comes about 1.6 s late and stops when the face leaves the picture.";
+      : "Preview: the live model is missing, so the voice comes about 1.6 s late and stops when the face leaves the picture.";
     if (location.hash === "#live-glasses") $("glasses").checked = true;
     this.choices();
   }

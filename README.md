@@ -46,14 +46,14 @@ There are four versions, all built on the same engine.
 | Version | What it does | Status |
 | --- | --- | --- |
 | **Clips** | Open a video of people talking over each other and click a face | ✅ **Works now** |
-| **Live on a laptop** | The same with your camera and microphone | 🟡 **Works as a preview**: about 1.6 s behind, and the face must stay in view. Needs our trained model for the rest |
-| **Phone** | Open the page on your phone, over your own Wi-Fi | 🟡 **Same preview.** Tested with an emulated phone, not yet a real one |
+| **Live on a laptop** | The same with your camera and microphone | 🟡 **Early version.** Our trained voice follower is built in, but it learned from clean speech, so noise, echo and crowds weaken it. Not yet tried in real rooms |
+| **Phone** | Open the page on your phone, over your own Wi-Fi | 🟡 **Same early version.** The page was tested with an emulated phone, not yet a real one |
 | **Glasses** | An Android app for Ray-Ban Meta and Oakley Meta cameras | 🟠 **Written, not yet tried on glasses.** [Details](android/README.md) |
 
-**The one missing piece is training.** Clips and the preview use [Falcon](https://github.com/JusperLee/Falcon), a published open model that reads lips. Following someone by sound alone, within milliseconds, needs our own model, the *voice follower*. It is built, fast enough and ready to train, but has had only a short trial. [Training it](docs/TRAINING.md) can be done on free GPUs. Once a trained model is installed, Live switches to it by itself.
+**The missing piece is training for real rooms.** Clips use [Falcon](https://github.com/JusperLee/Falcon), a published open model that reads lips. Live uses Falcon to learn a voice, then our own model, the *voice follower*, to follow it by sound alone within milliseconds. The follower has now had its first full training run and [comes with the app](focused_hearing/assets/follower/README.md). That run used clean recordings of two people. Next it must [learn noise, echo and crowds](docs/TRAINING.md), which can be done on free GPUs.
 
 <p align="center"><img src="docs/images/live.png" width="100%" alt="The live page following Person 1, on a laptop and on a phone"></p>
-<p align="center"><sub>Live preview on a laptop and in an emulated phone. Drawn figures cover the people in the test clip.</sub></p>
+<p align="center"><sub>The earlier preview on a laptop and in an emulated phone. Drawn figures cover the people in the test clip.</sub></p>
 
 ## Start in two minutes
 
@@ -75,7 +75,7 @@ Your browser opens. Choose a video, or switch to **Live**. Wear earphones for Li
 | `focused-hearing --phone` | Also let your phone open it: scan the code it shows |
 | `focused-hearing check` | Show what works on this computer |
 | `focused-hearing clip talk.mp4` | Write one sound file per person, without the browser |
-| `focused-hearing install FOLDER` | Use a voice follower you trained |
+| `focused-hearing install FOLDER` | Use a voice follower you trained instead of the built-in one |
 | `focused-hearing speed` | Time the installed model |
 | `focused-hearing measure` | Measure microphone-to-earphone delay, using a loopback cable |
 
@@ -107,7 +107,7 @@ Pictures are never in the path of the sound, so a slow camera cannot delay what 
 <details>
 <summary><b>What happens when they turn away?</b></summary><br>
 
-Many lip-based systems need the face the whole time. Real people look down, turn round and walk behind you. So we use the face for a few seconds, only to learn the voice. After that, a small sound model is designed to follow it alone. This is the part being trained now.
+Many lip-based systems need the face the whole time. Real people look down, turn round and walk behind you. So we use the face for a few seconds, only to learn the voice. After that, a small sound model follows it alone.
 </details>
 
 <details>
@@ -127,6 +127,7 @@ While the voice follower runs, the app keeps comparing what you hear with the vo
 Some of this is proven and some is still a target. We would rather show you which is which.
 
 <p align="center"><img src="docs/images/results.png" width="100%" alt="The live model improved speech by 1.8 dB in a short trial; the published result to beat is 14.15 dB. The camera delay was found within 80 ms in 25 of 34, 38 of 42 and 22 of 22 tests with one, two and three stretches of speech."></p>
+<p align="center"><sub>The 1.8 dB here is from the first short trial. The full run is in the scoreboard below.</sub></p>
 
 ### Scoreboard
 
@@ -135,11 +136,11 @@ Some of this is proven and some is still a target. We would rather show you whic
 | Keep up with live sound, worst 1 step in 100 | Under 10 ms | 2.8 ms | ✅ Achieved |
 | Delay added by the model | 20 ms or less | 20 ms | ✅ Achieved |
 | Live output identical to processing the whole clip | Difference under 0.00001 | 0.0000001 | ✅ Achieved |
-| Cleaner voice on Libri2Mix | Over 14.15 dB | <!--gain_db-->Not run yet | 🎯 Target<!--/--> |
-| Right person on Libri2Mix | Over 95.93% | <!--right_person-->Not run yet | 🎯 Target<!--/--> |
+| Cleaner voice on Libri2Mix | Over 14.15 dB | <!--gain_db-->11.60 dB | 🎯 Not yet<!--/--> |
+| Right person on Libri2Mix | Over 95.93% | <!--right_person-->96.73% | ✅ Achieved<!--/--> |
 | Whole delay, microphone to earphones | 30 ms or less | Not measured | 🎯 Target |
 
-The Libri2Mix targets are the best live, sound-only result we found: [WeSep (2026)](https://www.isca-archive.org/interspeech_2026/zhang26k_interspeech.pdf). When a full run finishes, `python train/scoreboard.py result.json` fills in our score, and marks a target achieved only if it was passed.
+The full run keeps the right person more often than the best published result, but its voice is less clean. It gets weaker with noise, echo or a third voice: [all the numbers](focused_hearing/assets/follower/README.md). The Libri2Mix targets are the best live, sound-only result we found: [WeSep (2026)](https://www.isca-archive.org/interspeech_2026/zhang26k_interspeech.pdf). When a full run finishes, `python train/scoreboard.py result.json` fills in our score, and marks a target achieved only if it was passed.
 
 | Measured on an Apple M4 | Result |
 | --- | --- |
@@ -168,8 +169,9 @@ Runs survive being cut off and carry on in the next session. The **[training gui
 - [x] Live on a laptop and phone, as a preview
 - [x] Glasses app code
 - [x] Training on free GPUs, English and Indian languages
-- [ ] **Next: finish the benchmark run and pass 14.15 dB**
-- [ ] Train for noise, echo and crowds, and make Live instant
+- [x] First full training run, built into the app
+- [ ] **Next: train for noise, echo and crowds**
+- [ ] Pass 14.15 dB on Libri2Mix
 - [ ] Try it on real phones and glasses, and measure the real delay
 - [ ] Hindi, Punjabi and mixed speech
 - [ ] Listening tests in real rooms, with people who find noisy places hard
@@ -187,7 +189,7 @@ This is not a hearing aid or a medical device. It can hide alarms and traffic, s
 
 ## Known limits
 
-- Live is a preview until the follower is trained.
+- The voice follower learned from clean speech. Noise, echo and three or more voices weaken it, and it may let others through.
 - Very similar voices, strong echo and covered mouths are hard.
 - Clips are limited to 60 seconds and 300 MB.
 - Lip quality depends on seeing the mouth. Small, dark or side-on faces work less well.

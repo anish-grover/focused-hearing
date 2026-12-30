@@ -1,6 +1,6 @@
 # Training the live model
 
-The app needs one trained part: the **voice follower**, which keeps one person by sound alone. This page covers which speech to use, where to train for little or nothing, and what to run.
+The app has one part of our own to train: the **voice follower**, which keeps one person by sound alone. Step 1 below has had [one full run](../focused_hearing/assets/follower/README.md), and those weights come with the app. Step 2 is the most useful thing to do next: start it with `--start focused_hearing/assets/follower/best.pt`. This page covers which speech to use, where to train for little or nothing, and what to run.
 
 Prices, limits and licences were read on 27 December 2026. Check them again before you spend anything.
 

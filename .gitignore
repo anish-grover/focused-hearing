@@ -10,6 +10,8 @@ runs/
 *.pt
 *.onnx
 !focused_hearing/assets/yunet.onnx
+!focused_hearing/assets/follower/*.onnx
+!focused_hearing/assets/follower/best.pt
 *.i16
 *.npz
 
