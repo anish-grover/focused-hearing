@@ -68,6 +68,9 @@ It runs in one of two places:
 - **Lining up.** It starts at −80 ms and keeps testing −360 to 240 ms in steps of 40 ms, between other work. A new delay must be clearly better before it is used.
 - **When the person is off screen,** everyone is heard. There is never silence.
 - **The Chrome button** gets a capture id from Chrome that only the app's own page can use, and passes it to that page. The page captures the tab, so the server still refuses every other origin.
+- **In a Google Meet call** the button reads each video and sound from the page. A hidden frame of the extension carries them to the app, which accepts that one extension, on this computer only.
+- **Separate sounds in a call.** [`tracks.py`](../focused_hearing/tracks.py) compares the voice read from the lips with each of the call's sounds. Two agreeing looks choose a stream; it then plays alone, with no delay, and is checked again every time the lips are read.
+- **Slow computers.** Until the picture's delay is known, measuring it comes before everything but the next piece of voice.
 
 ## One session, step by step
 

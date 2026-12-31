@@ -3,38 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#e5e4e9">
+<meta name="theme-color" content="#f3f2f6">
 <title>Focused Hearing</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-mode="clip">
+<body data-mode="home">
 <header>
-  <a class="brand" href="/" aria-label="Focused Hearing"><img src="mark.svg" alt="" width="30" height="30"><span>Focused Hearing</span></a>
-  <nav role="tablist" aria-label="Mode">
-    <button role="tab" id="tab-clip" aria-controls="stage" aria-selected="true">Clip</button>
-    <button role="tab" id="tab-live" aria-controls="stage" aria-selected="false">Live</button>
-    <button role="tab" id="tab-screen" aria-controls="stage" aria-selected="false">This screen</button>
+  <button class="brand" id="home" aria-label="Focused Hearing, back to the start"><img src="mark.svg" alt="" width="28" height="28"><span>Focused Hearing</span></button>
+  <nav role="tablist" aria-label="What to listen to">
+    <button role="tab" id="tab-screen" aria-controls="stage" aria-selected="false">Browser tab</button>
+    <button role="tab" id="tab-clip" aria-controls="stage" aria-selected="false">Video file</button>
+    <button role="tab" id="tab-live" aria-controls="stage" aria-selected="false">This room</button>
   </nav>
   <p id="health" role="status"></p>
 </header>
 
 <main>
+  <section id="home-start" aria-label="Start">
+    <div class="hello">
+      <h1>Click a person.<br>Hear only them.</h1>
+      <p>What do you want to listen to?</p>
+    </div>
+    <ul class="ways">
+      <li><article>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="26" rx="5"/><path d="M24 9v26M17 42h14"/><circle cx="14.5" cy="19" r="3.5"/><path d="M8.5 30c1-5 11-5 12 0"/><circle class="v" cx="33.5" cy="19" r="3.5"/><path class="v" d="M27.5 30c1-5 11-5 12 0"/></svg>
+        <h2>A call</h2>
+        <p>In Google Meet, the Chrome button lets you click faces inside the call.</p>
+        <details><summary>Add the Chrome button</summary><ol><li>Open <code>chrome://extensions</code></li><li>Turn on <b>Developer mode</b></li><li>Choose <b>Load unpacked</b> and pick the <code>extension</code> folder</li><li>Join your call and press the button</li></ol></details>
+        <button class="button" data-open="screen">Share the call’s tab</button>
+      </article></li>
+      <li><article>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="30" rx="5"/><path class="v" d="M20 17.5v13l11-6.5z"/></svg>
+        <h2>A video</h2>
+        <p>Something playing in another tab, or a file of up to 60 seconds.</p>
+        <div class="pair"><button class="button" data-open="screen">From a tab</button><button class="button second" data-open="clip">Open a file</button></div>
+      </article></li>
+      <li><article>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect class="v" x="18" y="6" width="12" height="22" rx="6"/><path d="M11 22c0 17 26 17 26 0M24 35v7M17 42h14"/></svg>
+        <h2>This room <span class="tag">Experiment</span></h2>
+        <p>Your camera and microphone. The voice comes about 1.6 s late, so it is not ready for real conversations.</p>
+        <button class="button second" data-open="live">Try it</button>
+      </article></li>
+    </ul>
+    <p class="small quiet">Everything runs on this computer. Nothing you watch or hear is recorded or sent anywhere.</p>
+  </section>
+
   <section id="stage" aria-label="Picture">
     <div id="frame" hidden>
       <video id="video" playsinline muted></video>
       <img id="view" alt="" hidden>
       <canvas id="held" hidden></canvas>
       <div id="faces"></div>
-      <p id="caption" role="status" aria-live="polite"></p>
+      <p id="subtitles" hidden aria-live="off"></p>
     </div>
 
-    <div id="clip-start" class="start">
-      <h1>Pick a face.<br>Hear only that person.</h1>
-      <p>Open a video in which people talk over each other, up to 60 seconds.</p>
-      <label class="button" for="file">Open a video</label>
+    <div id="clip-start" class="start" hidden>
+      <h1>Open a video file</h1>
+      <p>Up to 60 seconds, in which people talk over each other. You can also drop it here.</p>
+      <label class="button" for="file">Choose a file</label>
       <input id="file" type="file" accept="video/*,.mkv,.mov,.mp4,.webm">
-      <p class="small">It stays on this computer.</p>
     </div>
 
     <div id="work" class="start" hidden>
@@ -44,7 +72,7 @@
     </div>
 
     <div id="live-start" class="start" hidden>
-      <h1>Listen to one person<br>in this room.</h1>
+      <h1>Listen in this room</h1>
       <p id="live-note"></p>
       <fieldset id="sound-from">
         <legend>Play the sound through</legend>
@@ -62,25 +90,30 @@
     </div>
 
     <div id="screen-start" class="start" hidden>
-      <h1>Click a person on your screen.<br>Hear only them.</h1>
-      <p>For a video, a webinar or a call you are watching in another tab. Picture and sound both play here, 2 seconds late.</p>
+      <h1>Listen to a browser tab</h1>
+      <p>Picture and sound both play here, 2 seconds late, so this suits watching more than talking.</p>
       <button id="go-screen" class="button">Choose a tab</button>
       <p class="small" id="screen-note"></p>
-      <p class="small">Nothing is recorded or sent anywhere. In a call, tell people you use it.</p>
+      <p class="small">In a call, tell people you use it.</p>
     </div>
   </section>
 
+  <aside id="panel" hidden aria-label="People">
+    <p id="caption" role="status" aria-live="polite"></p>
+    <p id="advice" hidden></p>
+    <button id="everyone" aria-pressed="true">Everyone</button>
+    <ul id="who" aria-label="Who to hear"></ul>
+    <p id="nobody" class="quiet small">People appear here when their faces are found.</p>
+    <label id="room-row"><span>Everyone else</span><input id="room" type="range" min="0" max="100" value="0" aria-label="How much of everyone else to keep"></label>
+    <label class="check" id="words-row" hidden><input type="checkbox" id="words"> Captions, made on this computer</label>
+    <details id="more"><summary>Details</summary><dl id="facts"></dl></details>
+  </aside>
+
   <section id="deck" hidden aria-label="Sound">
-    <canvas id="field" aria-hidden="true"></canvas>
-    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the clip">
-    <div id="controls">
-      <button id="play" class="round" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M8 5v14l11-7z"/><path class="s" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
-      <div id="who" role="radiogroup" aria-label="Who to hear"></div>
-      <label id="room-row"><span>Room</span><input id="room" type="range" min="0" max="100" value="0" aria-label="How much of the room to keep"></label>
-      <button id="full" class="plain" hidden>Full screen</button>
-      <button id="done" class="plain">New clip</button>
-    </div>
-    <dl id="facts"></dl>
+    <button id="play" class="round" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M8 5v14l11-7z"/><path class="s" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <div id="wave"><canvas id="field" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the clip"></div>
+    <button id="full" class="plain" hidden>Full screen</button>
+    <button id="done" class="plain">New clip</button>
   </section>
   <p id="toast" role="alert" hidden></p>
 </main>

@@ -1,12 +1,12 @@
 // Live: camera and microphone go to the slow loop on the computer; the chosen voice plays here or on its sound card.
-import { $, show, toast, drawFaces, drawWho, drawField, facts, height } from "./app.js";
+import { $, show, toast, drawFaces, drawPeople, nameOf, forgetNames, words, drawField, facts, height } from "./app.js";
 
 const SAY = { everyone: "Click a face", learning: "Learning this voice", following: "Following", away: "Out of view, still following by voice", lost: "This may no longer be them. Look at them again." };
 
 export class Live {
   constructor() {
     this.status = { state: "everyone", voices: [] }; this.level = 0;
-    this.wire();
+    this.wire(); this.levels = {};
   }
   wire() {
     $("go-live").addEventListener("click", () => this.start());
@@ -20,14 +20,16 @@ export class Live {
     $("done").textContent = "Stop";
     $("laptop-choice").querySelector("input").disabled = about.phone;
     show("fast-row", about.follower);
-    $("live-note").textContent = "Click a face. The voice comes about 1.6 s late, and stops when the face leaves the picture.";
+    $("live-note").textContent = "Click a face to hear that person, about 1.6 s late. In a real room you still hear them directly too, so this is an experiment.";
     const glasses = location.hash === "#live-glasses";                               // only the Android experiment asks for this
     show("glasses-row", glasses);
     $("glasses").checked = glasses;
     this.choices();
   }
   leave() { this.stop(); }
-  done() { this.stop(); this.enter(this.about); show("frame", false); show("deck", false); }
+  done() { this.stop(); this.enter(this.about); this.closed(); }
+  closed() { for (const id of ["frame", "deck", "panel"]) show(id, false); }
+  opened() { for (const id of ["frame", "deck", "panel"]) show(id); this.levels = {}; forgetNames(); words.offer(this.context && this.output === "page" ? this : null); }
 
   async choices() {
     const laptop = document.querySelector("[name=output]:checked").value === "laptop";
@@ -54,7 +56,7 @@ export class Live {
       this.send({ type: "start", output, glasses, fast: this.fast, mic: $("mic").value, out: $("out").value });
       await new Promise((ok, no) => { this.started = ok; this.failed = no; });
       this.send({ type: "mix", room: this.level, volume: 1 });
-      show("live-start", false); show("frame"); show("deck"); show("video", !glasses); show("view", glasses);
+      show("live-start", false); this.opened(); show("video", !glasses); show("view", glasses);
       $("caption").textContent = glasses ? "Waiting for the glasses" : SAY.everyone;
       if (!glasses) await this.camera();
       this.wake = await navigator.wakeLock?.request("screen").catch(() => null);
@@ -151,11 +153,11 @@ export class Live {
       this.boxes = m.faces;
     }
     else if (m.type === "state") {
-      this.status = m;
+      this.status = m; this.gains();
       if (m.notice) toast(m.notice);
       if (!this.fast || ["everyone", "learning"].includes(m.state)) this.want();       // a trained voice starts when learned
       const preview = !this.fast;
-      if (!this.words) $("caption").textContent = m.state === "learning" ? (m.lining_up ? "Measuring the camera delay" : `${SAY.learning} ${Math.round(m.progress * 100)}%`)
+      if (!this.about_now) $("caption").textContent = m.state === "learning" ? (m.lining_up ? "Measuring the camera delay" : `${SAY.learning} ${Math.round(m.progress * 100)}%`)
         : preview && m.state === "away" ? "Out of view. The preview needs to see them, so you hear everyone." : SAY[m.state];
     } else if (m.type === "level") { this.push(m.room, m.played ?? 0); this.numbers.late = m.late; if (this.fast) this.numbers.step = `worst ${m.worst_ms} ms`; }
     else if (m.type === "card") this.numbers.card = `${m.card_ms} ms`;
@@ -163,10 +165,10 @@ export class Live {
   bytes(data) {
     const v = new DataView(data), kind = v.getUint8(0);
     if (kind === 4) this.learner?.postMessage({ type: "learn", voice: new Float32Array(data.slice(2)), fresh: !!v.getUint8(1) });
-    else if (kind === 5) {
+    else if (kind === 5 || kind === 8) {
       const n = (data.byteLength - 9) / 2, voice = new Float32Array(n);
       for (let i = 0; i < n; i++) voice[i] = v.getInt16(9 + i * 2, true) / 32768;
-      this.node?.port.postMessage({ type: "voice", at: v.getFloat64(1, true), voice }, [voice.buffer]);
+      this.node?.port.postMessage({ type: "voice", second: kind === 8, at: v.getFloat64(1, true), voice }, [voice.buffer]);
     } else if (kind === 6) {
       const old = $("view").src;
       $("view").src = URL.createObjectURL(new Blob([data.slice(1)], { type: "image/jpeg" }));
@@ -212,7 +214,25 @@ export class Live {
   pick(face) {
     if (!this.running) return;
     if (!face) { this.node?.port.postMessage({ type: "want", on: false }); this.send({ type: "everyone" }); }     // at once, whatever else is busy
-    else if (face !== this.status.face) this.send({ type: "choose", face });
+    else if (this.fast && !this.boxes.some((f) => f.id === face) && this.status.voices.some((v) => v.face === face)) this.send({ type: "voice", id: this.status.voices.find((v) => v.face === face).id });
+    else if (face !== this.status.face || this.status.also) { this.node?.port.postMessage({ type: "one" }); this.send({ type: "choose", face }); }
+  }
+  /** The people heard now: the chosen one, and perhaps a second. */
+  get on() { const s = this.status; return s.state === "everyone" || s.face == null ? [] : s.also ? [s.face, s.also] : [s.face]; }
+  also(id) {
+    const [first, second] = this.on;
+    if (id === first && second) return this.pick(second);                          // the first goes: the second becomes the only one
+    this.node?.port.postMessage({ type: "one" });
+    this.send({ type: "also", face: id === second ? null : id });
+  }
+  volume(id, v) { this.levels[id] = v; this.gains(); }
+  gains() { const [a, b] = this.on; this.node?.port.postMessage({ type: "gain", gain: [this.levels[a] ?? 1, this.levels[b] ?? 1] }); }
+  people(ids, notes = () => "") {
+    drawPeople(ids.map((id) => ({ id, note: notes(id), off: !this.boxes.some((f) => f.id === id) })), { on: this.on, only: (id) => this.pick(id),
+      also: this.fast || this.output === "laptop" ? null : (id) => this.also(id), level: (id) => this.levels[id] ?? 1, volume: (id, v) => this.volume(id, v), save: null });
+    const slow = this.status.slow_ms > 330;                                          // measured: beyond this, pieces start to come too late
+    show("advice", slow && !this.fast);
+    if (slow) $("advice").textContent = "This computer is running slowly. Turn off Low Power Mode and close other apps for steadier sound.";
   }
   mix(room) {
     this.level = room;
@@ -223,8 +243,9 @@ export class Live {
   draw() {
     if (!this.running) return;
     const s = this.status, waiting = s.state === "learning";
-    drawFaces(this.boxes.map((f) => ({ id: f.id, box: f.box, label: `Person ${f.id}` })), s.face, waiting, (id) => this.pick(id));
-    drawWho(s.voices.map((v) => ({ id: v.id, label: `Voice ${v.id}` })), s.state === "everyone" ? 0 : s.voice, (id) => id ? this.send({ type: "voice", id }) : this.pick(0));
+    drawFaces(this.boxes.map((f) => ({ id: f.id, box: f.box, label: nameOf(f.id) })), this.on, waiting, (id) => this.pick(id));
+    const known = this.fast ? s.voices.map((v) => v.face) : [];                       // the follower can keep someone who has left
+    this.people([...new Set([...this.boxes.map((f) => f.id), ...this.on, ...known])].sort((a, b) => a - b));
     drawField(this.rooms, s.state === "everyone" ? null : this.voices, null);
     const n = this.numbers;
     facts([n.delay && ["Delay", `about ${n.delay} ms, plus the microphone`], n.card && ["Sound card", n.card], n.step && ["Model step", n.step],
@@ -233,7 +254,7 @@ export class Live {
   }
 
   stop() {
-    this.running = false;
+    this.running = false; words.stop();
     cancelAnimationFrame(this.frame);
     const ws = this.ws; this.ws = null;
     ws?.close();

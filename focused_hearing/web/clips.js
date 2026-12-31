@@ -1,11 +1,11 @@
 // Clips: every voice plays in step all the time; choosing a person only changes which one is loud.
-import { $, show, toast, drawFaces, drawWho, drawField, facts, height } from "./app.js";
+import { $, show, toast, drawFaces, drawPeople, nameOf, forgetNames, drawField, facts, height } from "./app.js";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Clips {
   constructor() {
-    this.clip = null; this.chosen = 0; this.level = 0; this.turn = 0;
+    this.clip = null; this.on = []; this.levels = {}; this.level = 0; this.turn = 0;
     $("file").addEventListener("change", (e) => { if (e.target.files[0]) this.open(e.target.files[0]); e.target.value = ""; });
     const stage = $("stage");
     const live = () => document.body.dataset.mode === "live";
@@ -25,11 +25,11 @@ export class Clips {
     if (this.clip?.stage === "ready") this.ready(); else show("clip-start");
   }
   leave() { this.pause(); cancelAnimationFrame(this.frame); if (this.clip && this.clip.stage !== "ready") this.close(); }
-  done() { this.close(); show("work", false); show("frame", false); show("deck", false); show("clip-start"); }
+  done() { this.close(); show("work", false); show("frame", false); show("deck", false); show("panel", false); show("clip-start"); }
   close() {
     this.turn++; this.pause(); cancelAnimationFrame(this.frame);
     if (this.clip) fetch(`/api/clips/${this.clip.id}`, { method: "DELETE" }).catch(() => {});
-    this.request?.abort(); this.clip = null; this.sounds = null; this.chosen = 0;
+    this.request?.abort(); this.clip = null; this.sounds = null; this.on = []; this.levels = {}; forgetNames();
     this.video.removeAttribute("src"); this.video.load();
     $("faces").replaceChildren(); $("who").dataset.key = ""; facts([]);
   }
@@ -46,7 +46,7 @@ export class Clips {
     if (file.size > 300 * 1024 * 1024) return toast("Files can be up to 300 MB.");
     const turn = ++this.turn;
     this.context ??= new AudioContext();                        // made during the click, so browsers allow sound
-    show("clip-start", false); show("frame", false); show("deck", false); show("work");
+    show("clip-start", false); show("frame", false); show("deck", false); show("panel", false); show("work");
     this.work("Reading the clip", 0);
     try {
       const form = new FormData();
@@ -78,7 +78,7 @@ export class Clips {
       this.sounds = new Map(sounds);
       this.length = this.sounds.get(0).duration;
       this.shapes = new Map(sounds.map(([n, b]) => [n, this.shape(b)]));
-      this.chosen = 0;
+      this.on = []; this.levels = {};
       this.video.src = `/api/clips/${clip.id}/video`;
       this.ready();
     } catch (e) {
@@ -99,12 +99,12 @@ export class Clips {
   }
 
   ready() {
-    show("work", false); show("clip-start", false); show("frame"); show("video"); show("view", false); show("deck");
+    show("work", false); show("clip-start", false); show("frame"); show("video"); show("view", false); show("deck"); show("panel"); show("words-row", false);
     const fit = () => $("frame").style.setProperty("--shape", this.video.videoWidth / this.video.videoHeight || 16 / 9);
     this.video.onloadedmetadata = fit; fit();
     if (!this.video.src) this.video.src = `/api/clips/${this.clip.id}/video`;
     this.video.onended = () => this.pause();
-    this.names = new Map(this.clip.people.map((p, i) => [p.id, `Person ${i + 1}`]));
+    this.known = new Set(this.clip.people.map((p) => p.id));
     const n = this.clip.people.length, lag = Math.abs(this.clip.lag_ms);
     facts([["People found", String(n)], lag ? ["Sound and picture were out of step by", `${lag} ms, corrected`] : null]);
     $("caption").textContent = "Click a face";
@@ -138,16 +138,16 @@ export class Clips {
     document.body.classList.remove("playing"); $("play").setAttribute("aria-label", "Play");
   }
   seek(t) { const on = this.playing; this.pause(); this.video.currentTime = Math.min(t, this.length - 0.05); if (on) this.play(); }
-  loud(n) { return this.chosen === 0 ? +(n === 0) : n === this.chosen ? 1 : n === 0 ? this.level * 0.7 : 0; }
+  loud(n) { return !this.on.length ? +(n === 0) : this.on.includes(n) ? this.levels[n] ?? 1 : n === 0 ? this.level * 0.7 : 0; }
   mix(v) { this.level = v; this.fade(); }
   fade() { for (const [n, { gain }] of this.nodes ?? []) gain.gain.setTargetAtTime(this.loud(n), this.context.currentTime, 0.02); }
   pick(n) {
     if (!this.sounds) return;
-    this.chosen = n === this.chosen ? 0 : n;
-    $("caption").textContent = this.chosen ? `Only ${this.names.get(this.chosen)}` : "Everyone";
+    this.on = !n || (this.on.length === 1 && this.on[0] === n) ? [] : [n];
     this.fade();
-    if (this.chosen && !this.playing) this.play();
+    if (this.on.length && !this.playing) this.play();
   }
+  also(n) { this.on = this.on.includes(n) ? this.on.filter((x) => x !== n) : [...this.on, n]; this.fade(); }
 
   draw() {
     cancelAnimationFrame(this.frame);
@@ -160,12 +160,15 @@ export class Clips {
     }
     const row = this.clip.faces[Math.min(this.clip.faces.length - 1, Math.floor(this.video.currentTime * this.clip.fps))] ?? [];
     const quiet = new Map(this.clip.people.map((p) => [p.id, !p.talks]));
-    drawFaces(row.filter(([id]) => this.names.has(id)).map(([id, ...box]) => ({ id, box, label: this.names.get(id), quiet: quiet.get(id) })),
-      this.chosen, false, (id) => this.pick(id));
-    drawWho(this.clip.people.map((p) => ({ id: p.id, label: this.names.get(p.id) + (p.talks ? "" : ", quiet") })), this.chosen, (id) => id ? this.pick(id) : this.pick(this.chosen || 0));
+    drawFaces(row.filter(([id]) => this.known.has(id)).map(([id, ...box]) => ({ id, box, label: nameOf(id), quiet: quiet.get(id) })),
+      this.on, false, (id) => this.pick(id));
+    drawPeople(this.clip.people.map((p) => ({ id: p.id, note: p.talks ? "" : "quiet", off: !row.some(([id]) => id === p.id) })), { on: this.on, only: (id) => this.pick(id), also: (id) => this.also(id),
+      level: (id) => this.levels[id] ?? 1, volume: (id, v) => { this.levels[id] = v; this.fade(); }, save: (id) => `/api/clips/${this.clip.id}/sound/${id}` });
+    const names = this.on.map(nameOf), said = !names.length ? "Click a face" : names.length === 1 ? `Hearing only ${names[0]}` : `Hearing ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+    if ($("caption").textContent !== said) $("caption").textContent = said;
     const at = Math.min(1, Math.max(0, heard / this.length));
     if (document.activeElement !== $("seek") || this.playing) $("seek").value = at * 1000;
-    drawField(this.shapes.get(0), this.chosen ? this.shapes.get(this.chosen) : null, at);
+    drawField(this.shapes.get(0), this.on.length ? this.shapes.get(this.on[0]) : null, at);
     this.frame = requestAnimationFrame(() => this.draw());
   }
 }

@@ -77,15 +77,15 @@ focused-hearing
 
 Your browser opens. Then:
 
-1. Choose **This screen** and click **Choose a tab**.
+1. Under **A video**, click **From a tab**, then **Choose a tab**.
 2. Pick the tab with your video, and leave **Also share tab audio** on.
 3. Click a face. Press **F** for full screen, and **Escape** to hear everyone again.
 
 The tab goes silent and plays inside the app instead, 2 seconds late, with picture and sound together. This needs Chrome or Edge.
 
-**Fewer steps:** add the [Chrome button](extension/README.md) and press it on the tab you are watching. It opens in the app straight away.
+**Fewer steps:** add the [Chrome button](extension/README.md) and press it on the tab you are watching. It opens in the app straight away. In a Google Meet call, you click faces inside the call itself; this has not been tried on a real call yet.
 
-You can also open a video file in **Clip**, or use your camera and microphone in **Live**. Wear earphones for Live, or the sound feeds back into the microphone.
+Once someone is chosen you can also hear a second person, set each voice's volume and give people names. You can also open a video file, or use your camera and microphone under **This room**. Wear earphones for that, or the sound feeds back into the microphone.
 
 | Command | What it does |
 | --- | --- |
@@ -189,7 +189,7 @@ Runs survive being cut off and carry on in the next session. The **[training gui
 - [x] Training on free GPUs, English and Indian languages
 - [x] First full training run, built into the app
 - [ ] **Next: train for calls, echo and crowds**, so it can work without the delay
-- [x] A [Chrome button](extension/README.md) that opens the tab you are on in the app (first version)
+- [x] A [Chrome button](extension/README.md) that opens the tab you are on in the app, or puts face buttons inside a Google Meet call (first version)
 - [ ] The button in the Chrome Web Store, working without the Python app
 - [ ] Pass 14.15 dB on Libri2Mix
 - [ ] Try it on real phones, and measure the real delay
