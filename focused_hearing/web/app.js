@@ -1,7 +1,8 @@
-// Shared by both modes: the tabs, the faces drawn over the picture, and the sound field under it.
+// Shared by every mode: the start screen, the faces drawn over the picture, the people panel and the sound under it.
 import { Clips } from "./clips.js";
 import { Live } from "./live.js";
 import { Screen } from "./screen.js";
+import { Words } from "./words.js";
 
 export const $ = (id) => document.getElementById(id);
 export const show = (id, on = true) => { $(id).hidden = !on; };
@@ -14,7 +15,7 @@ export function toast(text, seconds = 6) {
   hideToast = setTimeout(() => show("toast", false), seconds * 1000);
 }
 
-/** Buttons over faces. list: [{id, box:[l,t,r,b], label, quiet}] with positions from 0 to 1. */
+/** Buttons over faces. list: [{id, box:[l,t,r,b], label, quiet}] with positions from 0 to 1. chosen: the numbers being heard. */
 export function drawFaces(list, chosen, waiting, pick) {
   const layer = $("faces"), here = new Set(list.map((f) => String(f.id)));
   for (const el of [...layer.children]) if (!here.has(el.dataset.id)) el.remove();
@@ -29,7 +30,7 @@ export function drawFaces(list, chosen, waiting, pick) {
       layer.append(el);
     }
     el.pick = pick;
-    const [l, t, r, b] = f.box, on = f.id === chosen;
+    const [l, t, r, b] = f.box, on = chosen.includes(f.id);
     el.style.cssText = `left:${l * 100}%;top:${t * 100}%;width:${(r - l) * 100}%;height:${(b - t) * 100}%`;
     el.classList.toggle("on", on && !waiting);
     el.classList.toggle("wait", on && waiting);
@@ -40,24 +41,64 @@ export function drawFaces(list, chosen, waiting, pick) {
   }
 }
 
-/** The row of choices: everyone, then each person or voice. */
-export function drawWho(options, chosen, pick) {
-  const row = $("who"), key = JSON.stringify([options, chosen]);
-  if (row.dataset.key === key) return;
-  const focused = row.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+/** Names people were given on this page, by mode and number. They stay in this page only. */
+const given = new Map();
+export const nameOf = (id) => given.get(`${mode}${id}`) ?? `Person ${id}`;
+export function forgetNames() { for (const k of [...given.keys()]) if (k.startsWith(mode)) given.delete(k); }
+
+/** The people panel. list: [{id, note, off}]. o: { on: [ids heard], only(id), also(id) or null, volume(id, 0 to 1), level(id), save(id) or null } */
+export function drawPeople(list, o) {
+  const row = $("who"), key = JSON.stringify([list, o.on, !!o.also, !!o.save, list.map((p) => nameOf(p.id))]);
+  $("everyone").setAttribute("aria-pressed", !o.on.length);
+  show("room-row", o.on.length > 0);
+  if (row.dataset.key === key || row.querySelector("input.name")) return;            // not while a name is being typed
+  const old = row.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   row.dataset.key = key;
-  row.replaceChildren(...[{ id: 0, label: "Everyone" }, ...options].map((o) => {
-    const b = document.createElement("button");
-    b.textContent = o.label;
-    b.dataset.id = o.id;
-    b.disabled = !!o.off;
-    b.setAttribute("role", "radio");
-    b.setAttribute("aria-checked", o.id === chosen);
-    if (!o.id) b.dataset.all = "";
-    b.addEventListener("click", () => pick(o.id));
-    return b;
+  const make = (tag, className, text, id) => { const e = document.createElement(tag); e.className = className; e.textContent = text; e.dataset.key = `${className}${id}`; return e; };
+  row.replaceChildren(...list.map((p) => {
+    const li = make("li", "person", "", p.id), on = o.on.includes(p.id), hear = make("button", "hear", nameOf(p.id), p.id);
+    li.classList.toggle("on", on); li.classList.toggle("off", !!p.off);
+    if (p.note) { const n = document.createElement("small"); n.textContent = p.note; hear.append(n); }
+    hear.dataset.id = p.id; hear.setAttribute("aria-pressed", on); hear.setAttribute("aria-label", `Hear only ${nameOf(p.id)}`);
+    hear.addEventListener("click", () => o.only(p.id));
+    li.append(hear);
+    if (o.on.length && o.also && (!on || o.on.length > 1)) {
+      const b = make("button", "tool", on ? "Remove" : "Also hear", p.id);
+      b.setAttribute("aria-label", on ? `Stop hearing ${nameOf(p.id)}` : `Also hear ${nameOf(p.id)}`);
+      b.addEventListener("click", () => o.also(p.id));
+      li.append(b);
+    }
+    if (on || !o.on.length) {
+      const extra = make("div", "extra", "", p.id), rename = make("button", "tool", "Rename", p.id);
+      if (on) {
+        const label = document.createElement("label"), v = document.createElement("input");
+        Object.assign(v, { type: "range", min: 0, max: 150, value: Math.round(o.level(p.id) * 100) });
+        v.dataset.key = `volume${p.id}`; v.setAttribute("aria-label", `Volume of ${nameOf(p.id)}`);
+        v.addEventListener("input", () => o.volume(p.id, v.value / 100));
+        label.append("Volume", v); extra.append(label);
+      }
+      rename.addEventListener("click", () => {
+        const box = make("input", "name", "", p.id);
+        Object.assign(box, { value: nameOf(p.id), maxLength: 30 }); box.setAttribute("aria-label", "Name");
+        let done = false;
+        const end = (keep) => {
+          if (done) return;
+          done = true;
+          const name = box.value.trim();
+          if (keep) name && name !== `Person ${p.id}` ? given.set(`${mode}${p.id}`, name) : given.delete(`${mode}${p.id}`);
+          box.remove(); row.dataset.key = "";
+        };
+        box.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") end(true); else if (e.key === "Escape") end(false); });
+        box.addEventListener("blur", () => end(true));
+        li.replaceChildren(box); box.focus(); box.select();
+      });
+      extra.append(rename);
+      if (o.save) { const s = make("a", "tool", "Save voice", p.id); s.href = o.save(p.id); s.download = `${nameOf(p.id)}.wav`; extra.append(s); }
+      li.append(extra);
+    }
+    return li;
   }));
-  if (focused !== null) row.querySelector(`[data-id="${focused}"]`)?.focus();
+  if (old) row.querySelector(`[data-key="${old}"]`)?.focus();
 }
 
 export function facts(rows) {
@@ -97,31 +138,37 @@ export function drawField(room, voice, at) {
 export const height = (rms) => Math.max(0, Math.min(1, (20 * Math.log10(rms + 1e-6) + 58) / 46));
 
 const modes = { clip: new Clips(), live: new Live(), screen: new Screen() };
-let mode = "clip";
+let mode = "home";
+export const words = new Words();
 export const about = await fetch("/api/about").then((r) => r.json()).catch(() => ({}));
 
 function open(next) {
   if (next === mode && document.body.dataset.ready) return;
-  modes[mode].leave();
+  modes[mode]?.leave();
+  words.stop();
   mode = next;
   document.body.dataset.mode = next;
   document.body.dataset.ready = "1";
   for (const m of Object.keys(modes)) $(`tab-${m}`).setAttribute("aria-selected", m === next);
-  for (const id of ["frame", "clip-start", "live-start", "screen-start", "work", "deck", "view", "held", "full"]) show(id, false);
+  for (const id of ["frame", "clip-start", "live-start", "screen-start", "work", "deck", "panel", "view", "held", "full", "advice"]) show(id, false);
   show("video");
   $("faces").replaceChildren(); $("who").dataset.key = ""; $("caption").textContent = ""; facts([]);
-  modes[next].enter(about);
+  modes[next]?.enter(about);
 }
 for (const m of Object.keys(modes)) $(`tab-${m}`).addEventListener("click", () => open(m));
+for (const b of document.querySelectorAll("[data-open]")) b.addEventListener("click", () => open(b.dataset.open));
+$("home").addEventListener("click", () => open("home"));
+$("everyone").addEventListener("click", () => modes[mode]?.pick(0));
+new MutationObserver(() => document.body.toggleAttribute("data-listening", !$("deck").hidden)).observe($("deck"), { attributes: true, attributeFilter: ["hidden"] });
 addEventListener("keydown", (e) => {
-  if (e.target.matches("input[type=range],select,textarea") && e.key !== "Escape") return;
-  if (e.key === "Escape") modes[mode].pick(0);
+  if (mode === "home" || e.target.matches("input,select,textarea") && e.key !== "Escape") return;
+  if (e.key === "Escape" || e.key === "0") modes[mode].pick(0);
   else if (e.key === "f" && mode === "screen" && !e.metaKey && !e.ctrlKey && !$("full").hidden) modes.screen.full();
-  else if (/^[0-9]$/.test(e.key)) $("who").children[+e.key]?.click();
-  else if (e.key === " " && mode === "clip" && !e.target.matches("button,label,a")) { e.preventDefault(); modes.clip.toggle(); }
+  else if (/^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) $("who").querySelectorAll(".hear")[e.key - 1]?.click();
+  else if (e.key === " " && mode === "clip" && !e.target.matches("button,label,a,summary")) { e.preventDefault(); modes.clip.toggle(); }
 });
-$("room").addEventListener("input", () => modes[mode].mix($("room").value / 100));
-$("done").addEventListener("click", () => modes[mode].done());
+$("room").addEventListener("input", () => modes[mode]?.mix($("room").value / 100));
+$("done").addEventListener("click", () => modes[mode]?.done());
 
 async function health() {
   const a = await fetch("/api/about").then((r) => r.json()).catch(() => null);
@@ -132,4 +179,5 @@ async function health() {
 }
 health();
 show("tab-screen", !about.phone);
-open(location.hash.startsWith("#live") ? "live" : location.hash === "#screen" && !about.phone ? "screen" : "clip");
+for (const b of document.querySelectorAll("[data-open=screen]")) b.disabled = !!about.phone || !Screen.possible();
+open(location.hash.startsWith("#live") ? "live" : location.hash === "#screen" && !about.phone ? "screen" : location.hash === "#clip" ? "clip" : "home");

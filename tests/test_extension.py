@@ -1,4 +1,6 @@
 """The Chrome button: asks for little, ships everything it names, and looks for the app where the app is."""
+import base64
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -13,13 +15,19 @@ def test_it_asks_only_for_the_tab_it_is_pressed_on():
     assert m["host_permissions"] == ["http://localhost/*"] and "content_scripts" not in m
 
 
+def test_the_app_knows_this_button_by_its_key():
+    from focused_hearing.app import OURS
+    key = base64.b64decode(json.loads((BUTTON / "manifest.json").read_text())["key"])
+    assert OURS == "chrome-extension://" + "".join(chr(97 + int(c, 16)) for c in hashlib.sha256(key).hexdigest()[:32])
+
+
 def test_every_file_it_names_is_there_and_nothing_comes_from_the_internet():
     m = json.loads((BUTTON / "manifest.json").read_text())
     page = (BUTTON / "help.html").read_text()
-    for name in [m["background"]["service_worker"], "help.html", *m["icons"].values(), *re.findall(r'src="([^"]+)"', page)]:
+    for name in [m["background"]["service_worker"], "help.html", "meet.js", *m["web_accessible_resources"][0]["resources"], *m["icons"].values(), *re.findall(r'src="([^"]+)"', page + (BUTTON / "pipe.html").read_text())]:
         assert (BUTTON / name).is_file(), name
     for file in [*BUTTON.glob("*.js"), BUTTON / "help.html"]:
-        assert all(u.startswith("http://localhost:") for u in re.findall(r"https?://[\w.:]+", file.read_text())), file
+        assert all("://localhost:" in u for u in re.findall(r"(?:https?|wss?)://[\w.:]+", file.read_text())), file
 
 
 def test_every_problem_has_words():

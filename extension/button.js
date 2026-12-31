@@ -1,4 +1,4 @@
-// The button: hands the tab you are on to the Focused Hearing app on this computer.
+// The button. In a Google Meet call, it puts the choice of faces inside the call (meet.js). Anywhere else, it hands the tab you are on to the Focused Hearing app on this computer.
 // Nothing is recorded or sent here. The app's own page captures the tab, with an id that works once and only in that page.
 const APP = "http://localhost:7860/";
 
@@ -26,11 +26,18 @@ async function loaded(tab) {
   }
 }
 
-async function listen(tab) {
+/** A running call: its address ends in a code such as abc-defg-hij. */
+const inCall = (url = "") => /^https:\/\/meet\.google\.com\/[a-z]{3,4}-[a-z]{4}-[a-z]{3,4}([?#]|$)/.test(url);
+
+async function listen(tab, inApp = false) {
   if (tab.url?.startsWith(APP)) return;                                            // already in the app
   const about = await fetch(`${APP}api/about`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => null);
   if (!about?.version) return help("start");
   if (!/^(https?|file):/.test(tab.url ?? "")) return help("page");                 // Chrome's own pages cannot be captured
+  if (inCall(tab.url) && !inApp) {
+    if (!about.calls) return help("old");
+    return chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["meet.js"] });
+  }
   const [old] = await chrome.tabs.query({ url: `${new URL(APP).protocol}//localhost/*` }).then((all) => all.filter((t) => t.url.startsWith(APP)));
   const app = old ?? await chrome.tabs.create({ url: `${APP}#screen`, index: tab.index + 1, active: false });
   await loaded(app.id);
@@ -55,4 +62,7 @@ async function listen(tab) {
   }
 }
 
+chrome.runtime.onMessage.addListener((m, from) => {                                 // the call's page asks for the app instead
+  if (m?.type === "app" && from.id === chrome.runtime.id && from.tab) listen(from.tab, true).catch(() => help("other"));
+});
 chrome.action.onClicked.addListener((tab) => listen(tab).catch((e) => { console.error(e); help("other"); }));

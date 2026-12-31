@@ -12,6 +12,7 @@ import numpy as np
 from .falcon import best_lag
 from .faces import SMALL, FarFinder, Finder, even
 from .lock import Lock
+from .tracks import Tracks
 
 SR, FPS = 16000, 25
 KEEP = 8
@@ -44,11 +45,12 @@ class Ring:
 
 class Session:
     """One person using the live page. `send(message)` gets dictionaries (for the page) and
-    ("voice", sample, is_new_person) or ("lips", index, sound) for whatever is playing the sound."""
+    ("voice", sample, is_new_person), ("lips", index, sound) or ("second", index, sound) for whatever is playing the sound."""
 
     def __init__(self, models, send, preview, source="camera"):
-        """source: "camera", "glasses" (pictures come over Bluetooth) or "screen" (a shared tab)."""
-        self.models, self.send, self.screen, glasses = models, send, source == "screen", source == "glasses"
+        """source: "camera", "glasses" (pictures come over Bluetooth) "screen" (a shared tab) or
+        "call" (the pictures and sounds of a call, taken inside its page)."""
+        self.models, self.send, self.screen, glasses = models, send, source in ("screen", "call"), source == "glasses"
         self.preview = preview or self.screen
         self.room, self.played = Ring(), Ring()
         # How late pictures can be, in frames: 480 ms for a camera here, 800 ms for one that comes over Bluetooth.
@@ -59,11 +61,13 @@ class Session:
         self.woken, self.guard = threading.Event(), threading.RLock()
         self.finder, self.lock = FarFinder() if self.screen else Finder(), Lock(models.prints, self._changed)
         # On a screen we start with the usual delay at once and correct it while playing.
-        self.lag, self.lag_sure = (-2, True) if self.screen else (0, False)
+        self.lag, self.lag_sure = (0 if source == "call" else -2, True) if self.screen else (0, False)
         self.levels, self.lined, self.quiet = [], 0, 0
         self.trial, self.first, self.small, self.same, self.read_at, self.reads = None, {}, set(), {}, 0.0, 0
         self.done, self.tail, self.spent, self.last_seen = 0, None, 0.0, {}
         self.notice = None
+        self.also, self.also_tail = None, None                       # a second person to hear at the same time
+        self.streams, self.tracks = {}, Tracks()
         self.threads = [threading.Thread(target=f, daemon=True) for f in (self._watch, self._think)]
         for t in self.threads:
             t.start()
@@ -82,6 +86,10 @@ class Session:
     def sound(self, index, x):
         self.room.add(index, x)
 
+    def stream(self, k, index, x):
+        """One of a call's separate sounds."""
+        self.streams.setdefault(k, Ring()).add(index, x)
+
     def heard(self, index, x):
         self.played.add(index, x)
 
@@ -92,13 +100,20 @@ class Session:
                 self.done, self.tail = 0, None
                 if not self.lag_sure:
                     self.levels = []
+                self.also = None
+                self.tracks.choose()
                 self.lock.choose(message["face"])
+            elif kind == "also":
+                other = message.get("face")
+                self.also = other if other in self.looks and other != self.lock.face and self.lock.face is not None else None
+                self.also_tail = None
             elif kind == "voice":
                 self.done, self.tail = 0, None
                 self.lock.choose_voice(message.get("id"), self._visible())
             elif kind == "forget":
                 self.lock.forget(message.get("id"))
             elif kind == "everyone":
+                self.also = None
                 self.lock.everyone()
             self.tell()
 
@@ -112,6 +127,7 @@ class Session:
         self.looks.clear()
         self.lock.voices, self.lock.current = [], None
         self.room = self.played = Ring(1)
+        self.streams = {}
 
     # -- watching ----------------------------------------------------------------------
     @property
@@ -219,6 +235,8 @@ class Session:
         if not self.screen and len(self.levels) < 4 and self._line_up(face):
             return
         hop, window = (max(0.5, 1.4 * self.spent), 2.0) if self.preview else (max(1.0, 1.4 * self.spent), 3.0)
+        if self.screen and len(self.levels) < 4 and self.spent > 0.15:
+            hop = 0.85                                       # slow computer, delay not yet known: longer pieces leave time to measure it
         end = self._end(face, self.lag)
         if self.done and end - self.done < hop * SR:
             return
@@ -229,6 +247,11 @@ class Session:
             return
         begin = time.monotonic()
         voice = self.models.falcon(*got)
+        self._follow_stream(voice, end)
+        also, other = self.also, None
+        if also is not None:
+            got = self._window(also, end, window)
+            other = self.models.falcon(*got) if got else np.zeros(len(voice), np.float32)
         self.read_at, self.reads = time.monotonic(), self.reads + 1
         self.spent = 0.7 * self.spent + 0.3 * (self.read_at - begin)
         first = min(CATCH_UP, max(0.5, self._in_view(face, end))) if self.screen else 0.5
@@ -239,13 +262,28 @@ class Session:
             self.lock.lips(voice[-new:] if self.done else voice, self.now)
             self.tell()
         if self.preview and self.lock.state in ("learning", "following"):
-            piece = voice[-new - HOLD:-HOLD].copy()
-            if self.tail is not None:
-                up = np.linspace(0, 1, HOLD, dtype=np.float32)
-                piece[:HOLD] = piece[:HOLD] * up + self.tail * (1 - up)
-            self.tail = voice[-HOLD:].copy()
+            piece, self.tail = self._piece(voice, new, self.tail)
             self.send(("lips", end - new - HOLD, piece))
+            if other is not None and also == self.also:
+                piece, self.also_tail = self._piece(other, new, self.also_tail)
+                self.send(("second", end - new - HOLD, piece))
         self.done = end
+
+    @staticmethod
+    def _piece(voice, new, tail):
+        """The newest part of a voice, blended into the part before it. -> the part, and its end for the next blend"""
+        piece = voice[-new - HOLD:-HOLD].copy()
+        if tail is not None:
+            up = np.linspace(0, 1, HOLD, dtype=np.float32)
+            piece[:HOLD] = piece[:HOLD] * up + tail * (1 - up)
+        return piece, voice[-HOLD:].copy()
+
+    def _follow_stream(self, voice, end):
+        """In a call that keeps people apart, find out which of its streams is the chosen person's."""
+        parts = {k: r.get(end - SR, end) for k, r in list(self.streams.items())}
+        parts = {k: x for k, x in parts.items() if x is not None}
+        if len(parts) > 1 and self.tracks.judge(voice[-SR:], parts):
+            self.tell()
 
     def _in_view(self, face, end):
         """Seconds before sample `end` for which this face was in view without a break."""
@@ -257,48 +295,60 @@ class Session:
     def _keep_lining_up(self, face, state):
         """Screens: measure the picture's delay in small steps between other work, on whoever may be talking, and
         never stop, because the next video can have another delay. Works before anyone is chosen too."""
-        behind = (self.room.end - self.done) / SR
-        if state in ("learning", "following") and (time.monotonic() - self.read_at > 0.05 or behind > 0.6 or self.reads % 2):
-            return                                                   # the voice comes first: only just after a piece of it
-        self.read_at = 0.0
+        if state not in ("learning", "following"):
+            return self._measure_delay(face, state)
+        behind = lambda: (self.room.end - self.done) / SR
+        if len(self.levels) >= 4:
+            if time.monotonic() - self.read_at <= 0.05 and behind() <= 0.6 and not self.reads % 2:
+                self._measure_delay(face, state)                     # the voice comes first: only just after a piece of it
+            self.read_at = 0.0
+            return
+        # Until the delay is known, the lips may be giving the wrong voice. So use all the time there is before the next
+        # piece must be ready: sound plays 2 s late, and a piece takes `spent` to make. A slow computer has no idle time.
+        while self.done and behind() < 1.25 - 1.5 * self.spent and self._measure_delay(face, state):
+            pass
+
+    def _measure_delay(self, face, state):
+        """One small step of it. -> True while there is more to do now"""
         if self.trial is None:
             with self.guard:
                 here = [i for i in self._visible() if i not in self.small] or list(self._visible())
                 if face in here and state == "following":
                     here = [face]
             if not here or self.room.end - self.lined < (1.2 if len(self.levels) < 4 else 5) * SR:
-                return
+                return False
             self.turn = getattr(self, "turn", 0) + 1
             who = sorted(here)[self.turn % len(here)]
             got = self._window(who, self._end(who, self.spare), 2.4, 0, self.spare)
             if got is None or np.sqrt((got[0] ** 2).mean()) < 0.002:
-                return
+                return False
             self.lined = self.room.end
             half = self.lags[self.turn % 2::2]                       # every other delay now, the rest next time
             self.trial = [self.models.falcon.each_lag(*got, self.spare, half), [], half]
         level = next(self.trial[0], None)
         if level is not None:
             self.trial[1].append(level)
-            return
+            return True
         (_, levels, tried), self.trial = self.trial, None
         if len(levels) < len(tried):                                 # the lip model failed part way
-            return
+            return False
         levels = np.interp(self.lags, tried, levels)
         if levels.max() <= 0.12:                                     # not talking
-            return
+            return False
         self.levels = (self.levels + [levels])[-8:]
-        if len(self.levels) < 4:
-            return
+        if len(self.levels) < 2:
+            return True
         # Neighbours count too, and a new delay must be clearly better. In sessions replayed from 20 people the delay was
         # then more than two frames wrong 0.2% of the time.
         v = np.convolve(np.pad(np.mean(self.levels, 0), 2, mode="edge"), np.array([1, 2, 3, 2, 1]) / 9, "valid")
         lag = self.lags[int(v.argmax())]
-        if v.max() > 1.05 * v[self.lags.index(self.lag)]:
+        if v.max() > (1.05 if len(self.levels) >= 4 else 1.15) * v[self.lags.index(self.lag)]:       # two are a first guess
             with self.guard:
                 far, self.lag = abs(lag - self.lag) > 2, lag
                 if far and self.lock.face is not None and state in ("learning", "following"):
                     self.lock.relearn()                              # learned from badly misplaced lips
             self.tell()
+        return len(self.levels) < 4
 
     def _line_up(self, face):
         """Measure how late the camera is. True while there is still not enough to go on.
@@ -389,5 +439,5 @@ class Session:
                    "voice": k.current.id if k.current else None,
                    "voices": [{"id": v.id, "face": v.face, "seconds": round(len(v.sample) / SR, 1)} for v in k.voices],
                    "small": k.face in self.small, "lining_up": not self.lag_sure and k.state == "learning", "lag_ms": self.lag * 40,
-                   "slow_ms": round(self.spent * 1000), "notice": self.notice})
+                   "slow_ms": round(self.spent * 1000), "also": self.also, "stream": self.tracks.mine, "notice": self.notice})
         self.notice = None

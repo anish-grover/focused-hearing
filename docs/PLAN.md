@@ -64,6 +64,8 @@ Worked through in this order. Updated as each item finishes.
 | 3 | Demo recording from the real app, with drawn figures over the people | 2 | Done, 20 s with sound |
 | 4 | Training for calls: phone-style sound compression, checked with a short run | 3 | Done. The full run needs a GPU account |
 | 5 | Chrome extension, first version, using the Python app | 4 | Done, as a button that opens the tab in the app |
+| 6 | Faces clickable inside a Google Meet call | 4 | Built; works on a stand-in call, a real one is next |
+| 7 | New page: start screen, people panel, two voices, names, volumes, captions, saving a voice | 2 | Built; captions not tested with speech |
 
 **Needs a person:** a real debate and a real Meet call (phase 1), five people who have never seen it (phase 2), a GPU account for the full training run and consented meeting-room recordings (phase 3), the Chrome store and all launch posts (phases 4 and 5), and whether we may publish the trained model.
 
@@ -159,7 +161,7 @@ Our own tests show why: 11 dB better with two clean voices, but about 4 dB with 
 ### 4. Chrome extension
 
 - **First version: done.** A button hands the tab to the Python app, with no window to choose it in. See [extension/](../extension/README.md).
-- **Changed from the plan:** faces are clicked in the app's page, not in the tab. Capturing a tab also captures what is drawn over it, so the late picture would be captured again.
+- **Changed from the plan:** faces are clicked in the app's page, not in the tab. Capturing a tab also captures what is drawn over it, so the late picture would be captured again. Google Meet is the exception: there the button reads each person's video directly.
 - Next, test whether the lip model runs well enough in the browser (WebGPU) to need no installation.
 - Everything ships inside the extension. Chrome's store [does not allow logic loaded from elsewhere](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements). Check how it treats bundled model files before building.
 

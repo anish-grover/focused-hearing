@@ -1,6 +1,6 @@
 // This screen: a shared tab instead of the camera and microphone. The lip model needs a second or more, so the sound
 // plays 2 s late and the picture is held back just as long: the two stay together.
-import { $, show, toast, drawFaces, drawWho, drawField, facts } from "./app.js";
+import { $, show, toast, drawFaces, nameOf, drawField, facts } from "./app.js";
 import { Live } from "./live.js";
 
 const DELAY = 2;
@@ -31,7 +31,7 @@ export class Screen extends Live {
     $("screen-note").textContent = can ? "In the window that opens, choose a tab and leave “Also share tab audio” on."
       : "This needs Chrome or Edge on a computer.";
   }
-  done() { this.stop(); show("frame", false); show("deck", false); this.enter(this.about); }
+  done() { this.stop(); this.closed(); this.enter(this.about); }
 
   async take(id) {
     if ($("tab-screen").hidden || $("go-screen").disabled && this.about) return;      // on a phone, or still starting
@@ -74,14 +74,14 @@ export class Screen extends Live {
       this.send({ type: "start", output: "page", screen: true });
       await new Promise((ok, no) => { this.started = ok; this.failed = no; });
       this.send({ type: "mix", room: this.level, volume: 1 });
-      show("screen-start", false); show("frame"); show("deck"); show("video", false); show("view", false); show("held"); show("full");
+      show("screen-start", false); this.opened(); show("video", false); show("view", false); show("held"); show("full");
       this.say("Click a face");
       this.pictures(picture);
       if (!id && sound.getSettings().suppressLocalAudioPlayback !== true) toast("This browser could not silence the tab, so you may hear it twice.", 10);
       this.wake = await navigator.wakeLock?.request("screen").catch(() => null);
       this.draw();
     } catch (e) {
-      this.stop(); show("frame", false); show("deck", false); this.enter(this.about);
+      this.stop(); this.closed(); this.enter(this.about);
       if (e.name !== "NotAllowedError") toast(e.message);
       else if (id) toast("The browser did not hand over the tab. Press the button on it again.");
       else if (!/denied by user/i.test(e.message)) toast("The tab could not be shared. Allow screen recording for this browser in the computer's privacy settings.");
@@ -152,12 +152,12 @@ export class Screen extends Live {
     super.message(m);
   }
   say(text) { if ($("caption").textContent !== text) $("caption").textContent = text; }
-  words() {                                                                          // about what is being shown now
+  about_now() {                                                                          // about what is being shown now
     const s = this.status;
     if (s.state === "everyone") return this.faceless && this.newest - this.faceless > 4 ? "No face is big enough. Make the video larger in its tab." : "Click a face";
     if (this.boxes.some((f) => f.id === s.face)) this.present = performance.now();
     if (s.state === "away" || s.state === "lost" || performance.now() - (this.present ?? 0) > 1000) return "Not on screen. You hear everyone until they are back.";
-    return s.small ? `Hearing only Person ${s.face}. Make their picture larger for a cleaner voice.` : `Hearing only Person ${s.face}`;
+    return s.small ? `Hearing only ${nameOf(s.face)}. Make their picture larger for a cleaner voice.` : s.also ? `Hearing ${nameOf(s.face)} and ${nameOf(s.also)}` : `Hearing only ${nameOf(s.face)}`;
   }
 
   // -- the page ----------------------------------------------------------------------------
@@ -168,12 +168,12 @@ export class Screen extends Live {
   }
   draw() {
     if (!this.running) return;
-    const s = this.status, name = (f) => `Person ${f.id}`;
+    const s = this.status, name = (f) => nameOf(f.id);
     this.picture();
-    this.say(this.words());
-    drawFaces(this.boxes.map((f) => ({ id: f.id, box: f.box, label: name(f), quiet: f.small })), s.face, false, (id) => this.pick(id));
-    const people = [...new Set([...this.boxes.map((f) => f.id), ...(s.face ? [s.face] : [])])].sort((a, b) => a - b);
-    drawWho(people.map((id) => ({ id, label: `Person ${id}` })), s.state === "everyone" ? 0 : s.face, (id) => this.pick(id));
+    this.say(this.about_now());
+    drawFaces(this.boxes.map((f) => ({ id: f.id, box: f.box, label: name(f), quiet: f.small })), this.on, false, (id) => this.pick(id));
+    const people = [...new Set([...this.boxes.map((f) => f.id), ...this.on])].sort((a, b) => a - b);
+    this.people(people, (id) => this.boxes.some((f) => f.id === id) ? "" : "not on screen");
     this.frame = requestAnimationFrame(() => this.draw());
     if (performance.now() - this.drawn < 95) return;                                // the rest changes ten times a second
     this.drawn = performance.now();
