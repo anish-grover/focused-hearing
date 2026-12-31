@@ -1,0 +1,1 @@
+{"state": 42787, "memory": [1, 41, 4, 2, 4, 74, 16], "config": {"channels": 64, "hidden": 128, "blocks": 4, "stages": 2, "heads": 4}}

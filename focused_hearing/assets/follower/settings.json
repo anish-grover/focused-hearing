@@ -1,0 +1,1 @@
+{"setup": "benchmark", "size": "live", "speech": "100", "batch": 16, "seconds": 3.0, "lr": 0.001, "steps": 130000, "start": null, "torch": "2.11.0+cu130", "machine": "Tesla T4", "precision": "float32", "processes": 2}

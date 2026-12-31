@@ -67,24 +67,24 @@ class Falcon:
     def _pass(self, sound, crops):
         return self._batch(sound[None], crops[None])[0]
 
-    @torch.inference_mode()
     def loudness_by_lag(self, sound, crops, spare, lags):
+        return np.array(list(self.each_lag(sound, crops, spare, lags)))
+
+    def each_lag(self, sound, crops, spare, lags):
         """Cameras run late, and lip reading fails when picture and sound are 80 ms apart. So try the same sound against
         pictures moved by some frames: the lip model lets most sound through when they line up.
-        crops hold `spare` extra pictures at each end. Returns one level per lag; see best_lag."""
+        crops hold `spare` extra pictures at each end. Gives one level per lag, each worked out only when asked for; see best_lag."""
         frames = len(crops) - 2 * spare
         sound = np.asarray(sound[:frames * SR // FPS], np.float32)
         x = torch.from_numpy(sound)[None].to(self.device)
         look = (crops[None, None, :, 4:92, 4:92].astype(np.float32) / 255 - 0.421) / 0.165
         torch.backends.mkldnn.enabled = not ARM
-        with self.lock:
+        with self.lock, torch.inference_mode():
             seen = self.eyes(torch.from_numpy(look).to(self.device))                # once for all lags
-        out = []
         for k in lags:                                                               # one by one: batches only cost memory
-            with self.lock:
+            with self.lock, torch.inference_mode():
                 y = self.ears(x, seen[..., spare + k:spare + k + frames])[0, 0].float().cpu().numpy()
-            out.append(np.sqrt((y ** 2).mean()))
-        return np.array(out) / (np.sqrt((sound ** 2).mean()) + 1e-6)
+            yield np.sqrt((y ** 2).mean()) / (np.sqrt((sound ** 2).mean()) + 1e-6)
 
     def __call__(self, sound, crops, window=12.0, before=2.0):
         """sound (samples at 16 kHz), crops (25 a second, 96 x 96, uint8) -> the chosen voice, same length.

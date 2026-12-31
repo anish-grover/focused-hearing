@@ -18,11 +18,12 @@ def _devices(sd, mic, out):
     return (None if mic in (None, "") else int(mic), None if out in (None, "") else int(out))
 
 
-def run(pipe, mic=None, out=None, model=None):
-    """Runs in the child process. Sends ("sound", index, room, played); takes orders from the page."""
+def run(pipe, mic=None, out=None, model=None, preview=False):
+    """Runs in the child process. Sends ("sound", index, room, played); takes orders from the page.
+    preview: play the lip model's own output, even if a voice follower is installed."""
     import sounddevice as sd
     gc.disable()
-    follower = Follower(model) if installed(model) else None
+    follower = Follower(model) if installed(model) and not preview else None
     ear = Ear(follower) if follower else Preview()
     box, stop, times = [], threading.Event(), []
     late = [0]
@@ -82,10 +83,10 @@ def run(pipe, mic=None, out=None, model=None):
 class Card:
     """The page's side of the sound process."""
 
-    def __init__(self, on_message, mic=None, out=None, model=None):
+    def __init__(self, on_message, mic=None, out=None, model=None, preview=False):
         ours, theirs = mp.get_context("spawn").Pipe()
         self.pipe, self.lock = ours, threading.Lock()
-        self.process = mp.get_context("spawn").Process(target=run, args=(theirs, mic, out, model), daemon=True)
+        self.process = mp.get_context("spawn").Process(target=run, args=(theirs, mic, out, model, preview), daemon=True)
         self.process.start()
         theirs.close()
         threading.Thread(target=self._read, args=(on_message,), daemon=True).start()
@@ -164,7 +165,7 @@ def main():
     a = p.parse_args()
     if a.speed:
         if not installed():
-            raise SystemExit("No trained model is installed yet: see the README, Train it yourself.")
+            raise SystemExit("The built-in model is missing. Install the app again.")
         print("%.1f ms typical, %.1f ms worst 1 in 100. The limit is 10 ms; the target is 4 ms." % speed())
     elif a.measure:
         ms = measure(a.mic, a.out)

@@ -31,7 +31,7 @@ The model itself adds 20 ms: 10 to collect a step and 10 of overlap. Sound hardw
 import torch
 from focused_hearing.follower import HOP, load
 
-model = load("training-data/runs/benchmark-live/best.pt")
+model = load("focused_hearing/assets/follower/best.pt")
 
 # voice_sample: (1, samples), a few seconds of the person
 # room:         (1, samples), both mono, 16 kHz

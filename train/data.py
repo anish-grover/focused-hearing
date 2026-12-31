@@ -222,14 +222,42 @@ def loudness(x):
     return np.sqrt(np.mean(x ** 2) + 1e-9)
 
 
+def microphone(rng):
+    """A made-up microphone: up to 8 dB louder or quieter from pitch to pitch, sometimes without the lowest or highest
+    sounds. Returns a function, so that one person's sound and voice sample go through the same one."""
+    at, up = np.log(np.geomspace(60, 8000, 7)), rng.uniform(-8, 8, 7)
+    low = rng.uniform(60, 250) if rng.random() < 0.5 else 0
+    high = rng.uniform(3400, 7500) if rng.random() < 0.3 else SR
+
+    def hear(x):
+        f = np.fft.rfftfreq(len(x), 1 / SR)
+        shape = 10 ** (np.interp(np.log(np.maximum(f, 1)), at, up) / 20)
+        shape = shape / np.sqrt(1 + (low / np.maximum(f, 1)) ** 4) / np.sqrt(1 + (f / high) ** 16)
+        y = np.fft.irfft(np.fft.rfft(x) * shape, len(x)).astype(np.float32)
+        return y * (loudness(x) / loudness(y))
+    return hear
+
+
+def call(x, level):
+    """Through Opus, which web calls use, and back. level 0.8 is about 60 kbit/s and 0.95 about 20. Adds no delay."""
+    import soundfile as sf
+    file = io.BytesIO()
+    sf.write(file, x, SR, format="OGG", subtype="OPUS", compression_level=float(level))
+    file.seek(0)
+    y = sf.read(file, dtype="float32")[0]
+    return np.pad(y[:len(x)], (0, max(0, len(x) - len(y))))
+
+
 class Mixtures:
     """Endless fresh examples: room sound, a few seconds of the wanted voice, and the answer.
 
     plain=True   two people, no noise, no echo: the Libri2Mix benchmark conditions
-    plain=False  one to three other people, noise, echo, silent stretches, imperfect voice samples
+    plain=False  up to three other people, noise, echo, silent stretches, imperfect voice samples
+    calls=True   that, plus different microphones and the sound compression of web calls
     """
 
-    def __init__(self, bank, noise=None, rooms=None, plain=True, seconds=3.0, voice_seconds=3.0, seed=0):
+    def __init__(self, bank, noise=None, rooms=None, plain=True, seconds=3.0, voice_seconds=3.0, seed=0, calls=False):
+        self.calls = calls and not plain
         self.bank, self.noise, self.rooms, self.plain = bank, noise, rooms, plain
         self.n, self.v, self.seed = int(seconds * SR), int(voice_seconds * SR), seed
 
@@ -265,6 +293,9 @@ class Mixtures:
         voice = gain(voice, rng.uniform(-33, -22))
         if not self.plain:
             from scipy.signal import fftconvolve
+            if self.calls:
+                mics = [microphone(rng) if rng.random() < 0.8 else np.copy for _ in people]
+                wanted, voice, crowd = mics[0](wanted), mics[0](voice), [m(x) for m, x in zip(mics[1:], crowd)]
             for x in [wanted, *crowd]:                              # people pause and start
                 if rng.random() < 0.3:
                     a, b = np.sort(rng.integers(0, self.n, 2))
@@ -289,6 +320,9 @@ class Mixtures:
         else:
             mix = wanted + crowd[0]
         top = max(1.0, np.abs(mix).max() / 0.95)
+        if self.calls and rng.random() < 0.6:                       # the answer stays as it was before the call
+            level = rng.uniform(0.8, 0.95)
+            return tuple(np.asarray(a, np.float32) for a in (call(mix / top, level), call(voice, level), wanted / top))
         return tuple(np.asarray(a, np.float32) for a in (mix / top, voice, wanted / top))
 
     def _noise(self, rng, n):

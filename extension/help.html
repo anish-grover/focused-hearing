@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Focused Hearing</title>
+<link rel="icon" href="icon48.png">
+<style>
+  body { font: 17px/1.55 system-ui, sans-serif; color: #0e0e12; background: #fff; max-width: 34rem; margin: 14vh auto; padding: 0 1.5rem }
+  h1 { font-size: 1.7rem; line-height: 1.2 }
+  code { background: #f1eff6; padding: .15em .4em; border-radius: 5px }
+</style>
+<img src="icon128.png" width="64" height="64" alt="">
+<section id="start" hidden>
+  <h1>Start the app first</h1>
+  <p>The listening happens in the Focused Hearing app on this computer. Open a terminal and run:</p>
+  <p><code>focused-hearing</code></p>
+  <p>Then go back to your video and press the button again.</p>
+</section>
+<section id="page" hidden>
+  <h1>This page cannot be listened to</h1>
+  <p>Chrome does not allow its own pages, new tabs and the Web Store to be captured. Open the video or call in a normal tab and press the button there.</p>
+</section>
+<section id="old" hidden>
+  <h1>Update the app</h1>
+  <p>The Focused Hearing app that is running is older than this button, or something else answers at its address. Update it, start it again, then reload its page.</p>
+</section>
+<section id="busy" hidden>
+  <h1>This tab is already being captured</h1>
+  <p>Press Stop in the Focused Hearing page, or end the other recording, then press the button again.</p>
+</section>
+<section id="other" hidden>
+  <h1>That did not work</h1>
+  <p>Reload the video's tab and press the button again. You can also open the app at <code>localhost:7860</code> and share the tab from This screen.</p>
+</section>
+<script src="help.js"></script>
+</html>

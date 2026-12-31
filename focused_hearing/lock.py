@@ -23,6 +23,7 @@ WRONG = 3              # rejected samples in a row, agreeing with each other, th
 LOST_BY, LOST_AFTER = 0.10, 3
 RETURN = 0.88          # match needed to recognise the same person coming back
 MOST = 4               # voices kept
+JUMPED = 2             # the same, when the picture has just jumped: then the face is someone else's
 LITTLE = 0.5           # less speech than this says nothing about who it is
 
 
@@ -49,6 +50,7 @@ class Lock:
         self.prints, self.changed = prints, changed or (lambda kind, voice: None)
         self.voices, self.current, self.next = [], None, 1
         self.face, self.state, self.buffer, self.misses = None, "everyone", np.zeros(0, np.float32), 0
+        self.jumped = False                 # the picture jumped, and the voice has not confirmed this face since
 
     # -- what the user does -----------------------------------------------------------
     def everyone(self):
@@ -57,7 +59,7 @@ class Lock:
 
     def choose(self, face):
         """A face was clicked. If we know that voice already, the switch is instant."""
-        self.face, self.buffer, self.misses = face, np.zeros(0, np.float32), 0
+        self.face, self.buffer, self.misses, self.jumped = face, np.zeros(0, np.float32), 0, False
         self.current = next((v for v in self.voices if v.face == face), None)
         if self.current:
             self._to("following"), self.changed("voice", self.current)
@@ -115,7 +117,7 @@ class Lock:
         p = self.prints(newest)
         m = match(p, v.print)
         if v.usual is None or m >= v.usual - REJECT:
-            v.rejected = []
+            v.rejected, self.jumped = [], False
             v.usual = m if v.usual is None else 0.9 * v.usual + 0.1 * m
             v.print = _unit(0.9 * v.print + 0.1 * p)
             v.sample = self.buffer.copy()
@@ -124,13 +126,29 @@ class Lock:
             return
         v.rejected = (v.rejected + [(p, newest)])[-WRONG:]
         agree = all(match(a[0], b[0]) >= v.usual - REJECT for a in v.rejected for b in v.rejected)
-        if len(v.rejected) == WRONG and agree:                               # we had learned the wrong voice
+        if self.jumped and len(v.rejected) >= JUMPED and agree:
+            v.rejected, self.jumped, self.buffer = [], False, self.buffer[:0]
+            self._to("away"), self.changed("stranger", v)
+        elif len(v.rejected) == WRONG and agree:                             # we had learned the wrong voice
             v.print, v.sample = _unit(sum(r[0] for r in v.rejected)), newest.copy()
             v.usual = v.heard = None
             v.rejected, v.fresh, self.buffer = [], now, newest.copy()
             self.changed("voice", v)
         else:
             self.buffer = self.buffer[:-len(said)] if len(said) < len(self.buffer) else self.buffer[:0]
+
+    def jump(self):
+        """The film cut or the tiles moved. The face looks like them; only their voice can confirm it."""
+        if self.state == "following":
+            self.jumped, self.buffer = True, self.buffer[:0]
+            if self.current:
+                self.current.rejected = []
+
+    def left(self, now):
+        """The face went before two seconds were heard. One second is enough to know them if they come back."""
+        if self.state == "learning" and len(self.buffer) >= SR:
+            self._learn(self.prints(self.buffer), now)
+            self._to("away")
 
     def played(self, sound):
         """What the ear played: is it still that person?"""

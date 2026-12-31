@@ -1,4 +1,6 @@
-# Glasses app
+# Glasses app (an experiment)
+
+Not part of the main product. [Why, and the design](../docs/GLASSES.md).
 
 An Android app that sends the camera of Ray-Ban Meta or Oakley Meta glasses to Focused Hearing on your computer, and shows the same page you see there.
 

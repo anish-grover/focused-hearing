@@ -10,12 +10,21 @@ import numpy as np
 
 SR, HOP = 16000, 160
 HOME = Path(os.environ.get("FH_HOME", Path.home() / ".focused-hearing"))
-MODEL = HOME / "follower"
+MODEL = HOME / "follower"                                      # one you installed yourself comes first
+BUILT_IN = Path(__file__).parent / "assets" / "follower"        # the one that comes with the app
+
+
+def complete(folder):
+    return all((Path(folder) / f).exists() for f in ("learn.onnx", "follow.onnx", "follower.json"))
+
+
+def model_folder(folder=None):
+    """The folder asked for, or else your own model, or else the built-in one."""
+    return Path(folder) if folder else MODEL if complete(MODEL) else BUILT_IN
 
 
 def installed(folder=None):
-    folder = Path(folder or MODEL)
-    return all((folder / f).exists() for f in ("learn.onnx", "follow.onnx", "follower.json"))
+    return complete(model_folder(folder))
 
 
 class Follower:
@@ -23,7 +32,7 @@ class Follower:
 
     def __init__(self, folder=None):
         import onnxruntime as ort
-        folder, o = Path(folder or MODEL), ort.SessionOptions()
+        folder, o = model_folder(folder), ort.SessionOptions()
         o.intra_op_num_threads = o.inter_op_num_threads = 1                 # steady timing beats raw speed here
         o.add_session_config_entry("session.intra_op.allow_spinning", "0")
         run = lambda f: ort.InferenceSession(str(folder / f), o, providers=["CPUExecutionProvider"])

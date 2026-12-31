@@ -31,7 +31,7 @@ Source = "https://github.com/anish-grover/focused-hearing"
 include = ["focused_hearing*"]
 
 [tool.setuptools.package-data]
-focused_hearing = ["assets/*", "web/*", "falcon_model/*.yml", "falcon_model/*.md", "falcon_model/LICENSE"]
+focused_hearing = ["assets/*", "assets/follower/*.onnx", "assets/follower/*.json", "assets/follower/*.md", "web/*", "falcon_model/*.yml", "falcon_model/*.md", "falcon_model/LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

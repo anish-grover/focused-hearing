@@ -6,6 +6,7 @@ class Ear extends AudioWorkletProcessor {
   constructor({ processorOptions: o }) {
     super();
     this.preview = o.preview;
+    this.screen = !!o.screen; this.voiced = 0;                    // screen: the room is just as late as the voice, to match the picture
     this.delay = this.first = Math.round(o.delay * 16000);
     this.rooms = new Float32Array(N); this.voices = new Float32Array(N); this.have = new Uint8Array(N);
     this.at = 0; this.want = this.focus = 0; this.room = 0; this.volume = 1;
@@ -26,10 +27,10 @@ class Ear extends AudioWorkletProcessor {
     }
   }
   process([input], [output]) {
-    const x = input[0], n = output[0].length;
+    const x = input[0], x2 = input[1], n = output[0].length;
     let missed = 0;
     for (let i = 0; i < n; i++) {
-      const p = this.at % N, s = x ? x[i] : 0;
+      const p = this.at % N, s = x ? (x2 ? (x[i] + x2[i]) / 2 : x[i]) : 0;
       this.rooms[p] = s; this.have[(p + N / 2) % N] = 0;
       this.step[this.k++] = s;
       if (this.k === HOP) {
@@ -40,7 +41,13 @@ class Ear extends AudioWorkletProcessor {
       if (this.focus && !got) missed++;
       const voice = got ? this.voices[d] : this.preview || q < 0 ? 0 : this.rooms[d];
       this.focus = Math.max(0, Math.min(1, this.focus + (this.want ? 1 : -1) / 480));          // 30 ms fade
-      let y = ((voice + (got || this.preview ? this.rooms[d] * this.room : 0)) * this.focus + s * (1 - this.focus)) * this.volume;
+      let y;
+      if (this.screen) {                                          // no voice for this moment: the room, never silence
+        const soon = got && this.have[(d + 480) % N];
+        this.voiced = Math.max(0, Math.min(1, this.voiced + (soon ? 1 : -1) / 480));
+        const only = this.voiced * this.focus;
+        y = (voice * only + this.rooms[d] * (1 - only + only * this.room)) * this.volume;
+      } else y = ((voice + (got || this.preview ? this.rooms[d] * this.room : 0)) * this.focus + s * (1 - this.focus)) * this.volume;
       const a = Math.abs(y);
       if (a > 0.89) y = Math.sign(y) * (0.89 + 0.11 * Math.tanh((a - 0.89) / 0.11));
       for (const c of output) c[i] = y;

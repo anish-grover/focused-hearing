@@ -33,7 +33,7 @@ fieldset input:disabled+span{opacity:.5}
 select{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--ink);max-width:260px;font-size:16px}
 .check{display:flex;gap:10px;align-items:center;color:var(--soft);font-size:15px}.check input{width:20px;height:20px;accent-color:var(--violet)}
 #frame{position:relative;height:100%;max-width:100%;border-radius:18px;overflow:hidden;background:#111;container-type:size;width:min(100%,calc((100dvh - 330px)*var(--shape,1.778)));height:auto;aspect-ratio:var(--shape,1.778)}
-#frame video,#frame img{width:100%;height:100%;display:block;object-fit:fill}
+#frame video,#frame img,#frame canvas{width:100%;height:100%;display:block;object-fit:fill}
 #faces{position:absolute;inset:0;transition:background .5s}
 .face{position:absolute;border:0;background:none;padding:0;cursor:pointer;border-radius:22%;box-shadow:0 0 0 2.5px #fff,0 2px 14px #0006;transition:box-shadow .3s var(--ease),opacity .3s;min-width:28px;min-height:28px}
 .face:hover{box-shadow:0 0 0 4px #fff,0 2px 14px #0006}
@@ -46,7 +46,7 @@ select{background:var(--card);border:1px solid var(--line);border-radius:10px;pa
 #field{width:100%;height:84px;display:block}
 #seek{position:absolute;left:18px;right:18px;top:14px;width:calc(100% - 36px);height:84px;margin:0;opacity:0;cursor:pointer}
 #seek:focus-visible{opacity:1;appearance:none;background:none;border-radius:6px}
-body[data-mode=live] #seek,body[data-mode=live] #play{display:none}
+body:not([data-mode=clip]) #seek,body:not([data-mode=clip]) #play{display:none}
 #controls{display:flex;align-items:center;gap:16px;margin-top:10px}
 .round{width:52px;height:52px;flex:none;border-radius:50%;border:0;background:var(--ink);cursor:pointer;display:grid;place-items:center}.round svg{width:26px;fill:#fff}.round .s,.playing .round .p{display:none}.playing .round .s{display:block}
 #who{display:flex;gap:8px;overflow-x:auto;flex:1;padding:4px;scrollbar-width:none}
@@ -55,6 +55,11 @@ body[data-mode=live] #seek,body[data-mode=live] #play{display:none}
 #room-row{display:flex;align-items:center;gap:10px;color:var(--soft);font-size:15px}#room{width:120px;accent-color:var(--violet)}
 #facts{display:flex;flex-wrap:wrap;gap:4px 22px;margin:10px 4px 0;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}#facts:empty{display:none}#facts div{display:flex;gap:6px}#facts dd{margin:0;color:var(--ink);font-weight:600}
 #toast{position:fixed;left:50%;bottom:26px;translate:-50% 0;background:var(--ink);color:#fff;padding:14px 20px;border-radius:12px;max-width:min(560px,90vw);z-index:9}
-@media(max-width:720px){header{grid-template-columns:1fr auto;padding-top:max(12px,env(safe-area-inset-top))}#health{grid-column:1/-1;justify-self:start;text-align:left;font-size:13px}#health:empty{display:none}.brand span{display:none}main{padding-inline:12px}
+main:fullscreen{max-width:none;padding:0;gap:0;background:#000;display:grid;place-items:center}
+main:fullscreen #stage{width:100%;height:100%;grid-area:1/1}main:fullscreen #frame{width:min(100vw,calc(100dvh*var(--shape,1.778)));border-radius:0}
+main:fullscreen #deck{grid-area:1/1;align-self:end;margin:0 20px 20px;width:min(900px,calc(100% - 40px));z-index:4;transition:opacity .3s}
+main:fullscreen #field,main:fullscreen #facts{display:none}main:fullscreen #controls{margin:0}
+.idle main:fullscreen{cursor:none}.idle main:fullscreen #deck:not(:focus-within),.idle main:fullscreen #caption,.idle main:fullscreen .face:not(.on){opacity:0}
+@media(max-width:720px){nav button{padding-inline:14px}header{grid-template-columns:1fr auto;padding-top:max(12px,env(safe-area-inset-top))}#health{grid-column:1/-1;justify-self:start;text-align:left;font-size:13px}#health:empty{display:none}.brand span{display:none}main{padding-inline:12px}
 #controls{flex-wrap:wrap;gap:10px}#who{order:-1;flex-basis:100%}#room-row{flex:1}#room{flex:1}fieldset{grid-template-columns:1fr}#frame{width:min(100%,calc((100dvh - 350px)*var(--shape,1.778)))}#field,#seek{height:60px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

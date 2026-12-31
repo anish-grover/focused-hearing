@@ -5,7 +5,7 @@ It never sees video. The slow loop hands it a few seconds of the chosen person's
 that memory while the room sound streams through `step`.
 
 A memory of the real voice is used instead of a single voice print because, in published
-live models, a voice print alone keeps the right person far less often (see BENCHMARKS.md).
+live models, a voice print alone keeps the right person far less often (see docs/MODEL.md).
 
 Delay: a 20 ms window with a 10 ms step and no future sound.
 """
@@ -16,6 +16,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 SR, WIN, HOP, BINS = 16000, 320, 160, 161
+SHORTEST = 5 * HOP      # 50 ms: the shortest voice sample that gives the memory one entry
 
 SIZES = {
     "tiny": dict(channels=32, hidden=48, blocks=2, stages=2, heads=4),    # for checking the code on a CPU
@@ -169,7 +170,13 @@ class Follower(nn.Module):
 
     # -- learning a voice (slow loop) --------------------------------------------------
     def learn(self, voice):
-        """voice (B, samples) -> memory (B, F, blocks, 2, heads, L, size); L is one entry per 40 ms."""
+        """voice (B, samples) -> memory (B, F, blocks, 2, heads, L, size); L is one entry per 40 ms.
+
+        Two to four seconds is the intended length. learn.onnx cannot raise this error: it returns a memory with
+        no entries, so apps that use it must check the length themselves."""
+        if not torch.jit.is_tracing() and voice.shape[-1] < SHORTEST:
+            raise ValueError(f"the voice sample has {voice.shape[-1]} samples; learning a voice needs at least "
+                             f"{SHORTEST} ({1000 * SHORTEST // SR} ms)")
         skips = self.front(F.pad(features(self.spectrum.analyse(windows(voice))), (0, 0, 1, 0)))
         x = skips[-1].permute(0, 2, 3, 1) + self.band
         for across, along in self.study:
@@ -216,7 +223,10 @@ class Follower(nn.Module):
         now = features(spec)
         states = [tuple(h.reshape(1, self.bands, self.hidden) for h in hidden[2 * i:2 * i + 2])
                   for i in range(self.blocks)]
-        out, new = self._separate(spec, torch.cat([seen.reshape(1, 3, 1, BINS), now], 2), memory, states)
+        # On Apple chips PyTorch's oneDNN cannot run an LSTM over a single sequence ("could not create a primitive"),
+        # which is what one frame is. The setting is shared by the whole process, so call step from one thread only.
+        with torch.backends.mkldnn.flags(enabled=False):
+            out, new = self._separate(spec, torch.cat([seen.reshape(1, 3, 1, BINS), now], 2), memory, states)
         frame = self.spectrum.synthesise(out)[:, 0]
         flat = [h.reshape(1, -1) for pair in new for h in pair]
         return tail + frame[:, :HOP], torch.cat([chunk, frame[:, HOP:], now.reshape(1, -1)] + flat, 1)

@@ -28,7 +28,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .clips import Shelf
-from .ear import MODEL, SR, installed
+from .ear import SR, installed, model_folder
 from .models import Models
 
 WEB, ASSETS = Path(__file__).parent / "web", Path(__file__).parent / "assets"
@@ -49,7 +49,7 @@ def unpcm(b):
 def create_app(models=None, key=None, hosts=None, follower=None, runtime=None):
     """key: needed by every request when set. hosts: names this app may be reached by."""
     models, hosts = models or Models(), set(hosts or LOCAL)
-    follower = Path(follower or MODEL)
+    follower = model_folder(follower)
     shelf = Shelf(lambda: models.falcon)
 
     @contextlib.asynccontextmanager
@@ -59,6 +59,7 @@ def create_app(models=None, key=None, hosts=None, follower=None, runtime=None):
 
     app = FastAPI(title="Focused Hearing", version=__version__, docs_url=None, redoc_url=None, openapi_url=None, lifespan=life)
     app.state.busy, app.state.session, app.state.models = threading.Lock(), None, models
+    app.state.closing = False
 
     def known_host(headers):
         host = headers.get("host", "")
@@ -169,6 +170,10 @@ def create_app(models=None, key=None, hosts=None, follower=None, runtime=None):
                 and has_key(ws.cookies, ws.headers, ws.query_params)):
             return await ws.close(4403)
         await ws.accept()
+        for _ in range(80):                                          # stopped and started again: the old one is still closing
+            if not app.state.closing:
+                break
+            await asyncio.sleep(0.1)
         if not app.state.busy.acquire(blocking=False):
             await ws.send_json({"type": "error", "text": "The live page is already open somewhere else. Close it there first."})
             return await ws.close(4409)
@@ -177,6 +182,7 @@ def create_app(models=None, key=None, hosts=None, follower=None, runtime=None):
         finally:
             app.state.session = None
             app.state.busy.release()
+            app.state.closing = False
 
     @app.websocket("/api/eyes")
     async def eyes(ws: WebSocket):
@@ -211,7 +217,7 @@ class Live:
         self.ws, self.app, self.models, self.follower = ws, app, models, follower
         self.loop, self.out = asyncio.get_running_loop(), asyncio.Queue(maxsize=400)
         self.session = self.card = None
-        self.preview = not installed(follower)
+        self.preview = self.basic = not installed(follower)
         self.mix = (0.0, 1.0)
 
     def put(self, item):
@@ -271,6 +277,7 @@ class Live:
         except (WebSocketDisconnect, json.JSONDecodeError, RuntimeError):
             pass
         finally:
+            self.app.state.closing = True
             await asyncio.to_thread(self.stop)
             writer.cancel()
 
@@ -290,11 +297,13 @@ class Live:
             except Exception as e:
                 return self.put({"type": "error", "text": f"The lip model could not be loaded ({type(e).__name__}). "
                                                           "The first start needs the internet to download 47 MB."})
-            self.session = await asyncio.to_thread(Session, self.models, self.send, self.preview, bool(m.get("glasses")))
+            source = "screen" if m.get("screen") else "glasses" if m.get("glasses") else "camera"
+            self.preview = self.basic or source == "screen" or not m.get("fast")
+            self.session = await asyncio.to_thread(Session, self.models, self.send, self.preview, source)
             self.app.state.session = self
-            if m.get("output") == "laptop":
+            if m.get("output") == "laptop" and source != "screen":
                 from .sound import Card
-                self.card = await asyncio.to_thread(Card, self.from_card, m.get("mic"), m.get("out"), str(self.follower))
+                self.card = await asyncio.to_thread(Card, self.from_card, m.get("mic"), m.get("out"), str(self.follower), self.preview)
                 self.card.send("mix", *self.mix)
             self.put({"type": "started", "output": "laptop" if self.card else "page"})
         elif kind == "stop":

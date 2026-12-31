@@ -10,6 +10,8 @@ runs/
 *.pt
 *.onnx
 !focused_hearing/assets/yunet.onnx
+!focused_hearing/assets/follower/*.onnx
+!focused_hearing/assets/follower/best.pt
 *.i16
 *.npz
 
@@ -21,6 +23,8 @@ runs/
 *.mp4
 *.mov
 *.webm
+# The one exception: drawn figures, with openly licensed voices (credited in the README)
+!docs/images/demo.mp4
 
 # Builds
 *.egg-info/

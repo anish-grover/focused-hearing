@@ -1,7 +1,8 @@
 """Train the voice follower.
 
     python train/train.py --setup benchmark --hours 1      two clean voices, to compare with published models
-    python train/train.py --setup real --start <file.pt>   noise, echo, crowds: the model people will use
+    python train/train.py --setup real --start built-in   noise, echo and crowds
+    python train/train.py --setup call --start built-in   that, plus call compression and many microphones: for the app
 
 It uses an NVIDIA GPU, an Apple GPU or the CPU, whichever is there. It stops at --hours whatever happens, keeps the best
 checkpoint by score on held-out people, and carries on from the last checkpoint if you run it again with the same --name.
@@ -74,7 +75,7 @@ class Fresh(torch.utils.data.IterableDataset):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--setup", choices=["benchmark", "real"], default="benchmark")
+    p.add_argument("--setup", choices=["benchmark", "real", "call"], default="benchmark")
     p.add_argument("--size", choices=list(SIZES), default="live")
     p.add_argument("--speech", choices=["mini", "100", "460"], default="100",
                    help="hours of speech; 100 matches the published models, mini (5 h) is for trying things out")
@@ -85,7 +86,7 @@ def main():
     p.add_argument("--batch", type=int, default=16)
     p.add_argument("--seconds", type=float, default=3.0, help="length of each training example")
     p.add_argument("--lr", type=float, default=1e-3)
-    p.add_argument("--start", help="begin from these weights (hub:path for a file in --repo)")
+    p.add_argument("--start", help="begin from these weights: a file, hub:path for one in --repo, or built-in")
     p.add_argument("--name", help="folder for this run")
     p.add_argument("--folder", default=os.environ.get("FH_DATA", "training-data"))
     p.add_argument("--repo", help="Hugging Face model repo to save to, for example you/focused-hearing")
@@ -120,8 +121,10 @@ def main():
         noise, rooms = (None, None) if plain else (data.noise(a.folder), data.rooms(a.folder, a.rooms))
     assert not set(speech.people) & set(dev.people), "the same person is in training and held-out speech"
 
+    calls = a.setup == "call"
+
     def fixed(bank, groups):
-        mixtures, rng = data.Mixtures(bank, noise, rooms, plain, seconds=4), np.random.default_rng(1)
+        mixtures, rng = data.Mixtures(bank, noise, rooms, plain, seconds=4, calls=calls), np.random.default_rng(1)
         rows = [[mixtures.example(rng) for _ in range(16)] for _ in range(groups)]
         return [[torch.from_numpy(np.stack(x)) for x in zip(*r)] for r in rows]
 
@@ -130,7 +133,9 @@ def main():
 
     model = Follower(a.size).to(device)
     want = [f for f in ("last.pt", "best.pt") if a.repo and not (run / f).exists()]
-    if a.start and a.start.startswith("hub:"):
+    if a.start == "built-in":
+        a.start = HERE.parent / "focused_hearing/assets/follower/best.pt"
+    elif a.start and a.start.startswith("hub:"):
         from huggingface_hub import hf_hub_download
         a.start = hf_hub_download(a.repo, a.start[4:])
     if a.start:
@@ -154,7 +159,7 @@ def main():
         print(f"Carrying on from step {step}, {used / 3600:.1f} h in", flush=True)
     print(f"{sum(p.numel() for p in model.parameters()) / 1e6:.2f} M parameters", flush=True)
 
-    loader = iter(torch.utils.data.DataLoader(Fresh(speech, noise, rooms, plain, a.seconds, a.seconds, seed=step), batch_size=a.batch, num_workers=a.workers,
+    loader = iter(torch.utils.data.DataLoader(Fresh(speech, noise, rooms, plain, a.seconds, a.seconds, seed=step, calls=calls), batch_size=a.batch, num_workers=a.workers,
                                               pin_memory=device == "cuda", persistent_workers=a.workers > 0))
 
     ready = time.time()
