@@ -9,6 +9,8 @@ Live messages. Text is JSON. Binary starts with one byte for the kind:
     4 voice sample   byte: new person?, then 32-bit floats             (here -> page)
     5 lip preview    float64 sample number, then 16-bit samples        (here -> page)
     6 glasses view   a JPEG                                            (here -> page)
+    7 one stream     float64 sample number, byte: which stream, then 16-bit samples: a call's separate sounds (page -> here)
+    8 second person  like 5, for the other person who is also heard    (here -> page)
 """
 import asyncio
 import contextlib
@@ -35,6 +37,7 @@ WEB, ASSETS = Path(__file__).parent / "web", Path(__file__).parent / "assets"
 LARGEST = 300 * 1024 * 1024
 POLICY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
           "media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+OURS = "chrome-extension://hpjfjchjndgolkinbhamglgbnndcgndd"          # our own Chrome button: its id comes from the key in extension/manifest.json
 LOCAL = {"localhost", "127.0.0.1", "[::1]"}
 
 
@@ -96,7 +99,8 @@ def create_app(models=None, key=None, hosts=None, follower=None, runtime=None):
     @app.get("/api/about")
     def about():
         return {"version": __version__, "models": models.state, "error": models.error,
-                "follower": installed(follower), "runtime": bool(runtime), "phone": key is not None}
+                "follower": installed(follower), "runtime": bool(runtime), "phone": key is not None,
+                "calls": True}
 
     @app.post("/api/clips", status_code=201)
     async def open_clip(file: UploadFile):
@@ -166,7 +170,8 @@ def create_app(models=None, key=None, hosts=None, follower=None, runtime=None):
 
     @app.websocket("/api/live")
     async def live(ws: WebSocket):
-        if not (known_host(ws.headers) and same_site(ws.headers) and ws.headers.get("origin")
+        ours = key is None and ws.headers.get("origin") == OURS       # only on this computer, never over the network
+        if not (known_host(ws.headers) and (ours or same_site(ws.headers)) and ws.headers.get("origin")
                 and has_key(ws.cookies, ws.headers, ws.query_params)):
             return await ws.close(4403)
         await ws.accept()
@@ -240,7 +245,7 @@ class Live:
         if m[0] == "voice":
             self.put(struct.pack("<BB", 4, m[2]) + np.asarray(m[1], "<f4").tobytes())
         else:
-            self.put(struct.pack("<Bd", 5, m[1]) + pcm(m[2]))
+            self.put(struct.pack("<Bd", 8 if m[0] == "second" else 5, m[1]) + pcm(m[2]))
 
     def from_card(self, m):
         s = self.session
@@ -297,11 +302,12 @@ class Live:
             except Exception as e:
                 return self.put({"type": "error", "text": f"The lip model could not be loaded ({type(e).__name__}). "
                                                           "The first start needs the internet to download 47 MB."})
-            source = "screen" if m.get("screen") else "glasses" if m.get("glasses") else "camera"
-            self.preview = self.basic or source == "screen" or not m.get("fast")
+            source = "call" if m.get("call") else "screen" if m.get("screen") else "glasses" if m.get("glasses") else "camera"
+            shared = source in ("screen", "call")
+            self.preview = self.basic or shared or not m.get("fast")
             self.session = await asyncio.to_thread(Session, self.models, self.send, self.preview, source)
             self.app.state.session = self
-            if m.get("output") == "laptop" and source != "screen":
+            if m.get("output") == "laptop" and not shared:
                 from .sound import Card
                 self.card = await asyncio.to_thread(Card, self.from_card, m.get("mic"), m.get("out"), str(self.follower), self.preview)
                 self.card.send("mix", *self.mix)
@@ -328,6 +334,8 @@ class Live:
             self.session.picture(self.session.now - at if self.card else at, b[9:])
         elif kind in (2, 3) and not self.card and (len(b) - 9) % 2 == 0 and len(b) < 64_000:
             (self.session.sound if kind == 2 else self.session.heard)(int(at), unpcm(b[9:]))
+        elif kind == 7 and not self.card and len(b) > 10 and len(b) % 2 == 0 and len(b) < 64_000 and b[9] < 8:
+            self.session.stream(b[9], int(at), unpcm(b[10:]))
 
     def stop(self):
         card, session, self.card, self.session = self.card, self.session, None, None

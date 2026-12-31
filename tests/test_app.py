@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from focused_hearing import media
-from focused_hearing.app import create_app
+from focused_hearing.app import OURS, create_app
 from focused_hearing.models import Models
 
 
@@ -25,6 +25,19 @@ def test_other_sites_and_names_are_refused(tmp_path):
         for headers in ({}, {"origin": "https://evil.example"}):
             with pytest.raises(WebSocketDisconnect), c.websocket_connect("/api/live", headers=headers) as ws:
                 ws.receive_text()
+
+
+def test_our_own_chrome_button_may_listen_but_never_over_the_network(tmp_path):
+    ours = {"origin": OURS}
+    with client(tmp_path) as c:
+        with c.websocket_connect("/api/live", headers=ours) as ws:
+            assert json.loads(ws.receive_text())["type"] == "hello"
+        assert c.delete("/api/clips/x", headers=ours).status_code == 403                  # listening only
+        with pytest.raises(WebSocketDisconnect), c.websocket_connect("/api/live", headers={"origin": OURS[:-1] + "a"}) as ws:
+            ws.receive_text()
+    with client(tmp_path, key="right") as c:
+        with pytest.raises(WebSocketDisconnect), c.websocket_connect("/api/live?key=right", headers=ours) as ws:
+            ws.receive_text()
 
 
 def test_phone_mode_needs_the_key(tmp_path):
